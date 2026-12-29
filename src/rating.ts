@@ -14,7 +14,7 @@ const AVERAGE = 1550
 export const MIN_MOVES = 10
 
 /**
- * Estimated playing strength in one game, to the nearest 50.
+ * Estimated playing strength in one game, to the nearest 10, so close performances rarely tie.
  * One game's accuracy swings widely at every level, so the estimate sits halfway
  * between the level that accuracy is typical of and the player's own rating.
  */
@@ -23,5 +23,5 @@ export function gameRating(accuracy: number | null, moves: number, elo?: string)
   const i = Math.max(1, TYPICAL.findIndex(([a]) => accuracy <= a))
   const [[a0, r0], [a1, r1]] = [TYPICAL[i - 1], TYPICAL[i]]
   const level = r0 + (Math.max(0, accuracy - a0) / (a1 - a0)) * (r1 - r0)
-  return Math.round((level + (Number(elo) || AVERAGE)) / 2 / 50) * 50
+  return Math.round((level + (Number(elo) || AVERAGE)) / 2 / 10) * 10
 }

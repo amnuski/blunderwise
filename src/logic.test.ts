@@ -114,6 +114,10 @@ describe('game rating', () => {
     expect(all.every((r, i) => !i || r >= all[i - 1])).toBe(true)
     expect([all[0], all[100]]).toEqual([800, 2350])
   })
+  it('tells apart two players who performed almost equally', () => {
+    expect(gameRating(57, 40, '1812')).toBe(1220)
+    expect(gameRating(53.1, 40, '1862')).toBe(1180)
+  })
   it('gives nothing for very short games', () => {
     expect(gameRating(95, 6, '1500')).toBeNull()
     expect(gameRating(null, 40)).toBeNull()
