@@ -25,7 +25,7 @@ export async function chessComResponse(method, path) {
     }
     // Streamed rather than buffered: a busy player's month can pass the host's size limit.
     return new Response(upstream.body, {
-      headers: { ...headers, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=60' },
+      headers: { ...headers, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=10' },
     })
   } catch {
     return new Response(null, { status: 502, headers })
