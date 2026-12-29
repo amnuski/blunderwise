@@ -4,9 +4,9 @@ import {
   chessComGames, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
   type GameListing, type Page,
 } from './sources'
-import { prefs, reviews, setPending, setPrefs, type Prefs } from './store'
+import { deleteReview, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
 import { bookReport } from './book'
-import type { Game } from './types'
+import type { Game, SavedReview } from './types'
 import type { View } from './main'
 
 const TABS: [Prefs['tab'], string][] = [['chesscom', 'Chess.com'], ['lichess', 'Lichess'], ['pgn', 'Paste a game']]
@@ -14,8 +14,6 @@ const DEPTHS: [number, string, string][] = [
   [13, 'Quick', 'A few seconds'], [15, 'Standard', 'Best for most games'], [18, 'Deep', 'Slower, more exact'],
 ]
 const BATCH = 25
-/** The GPL asks that people who use the site can get its source. */
-const SOURCE = 'https://github.com/amnuski/blunderwise'
 
 const day = (t: number) => {
   const d = new Date(t)
@@ -151,22 +149,7 @@ export function homeView(notice?: string): View {
       h('input', { type: 'radio', name: 'depth', value, checked: prefs().depth === value, onchange: () => setPrefs({ depth: value }) }),
       h('b', {}, label), h('span', { className: 'muted' }, hint))))
 
-  const recentList = h('ul')
-  const recent = h('section', { className: 'recent' }, h('h2', {}, 'Your reviews'), recentList)
-  const saved = reviews().slice(0, 12)
-  if (!saved.length) {
-    recent.append(h('p', { className: 'muted' }, 'Games you review are kept here, in this browser, so you can reopen them instantly.'))
-  }
-  saved.forEach(async (r) => {
-    const score = h('span', { className: 'recent-score' })
-    recentList.append(h('li', {}, h('a', { href: `#/review/${r.id}` },
-      h('span', {}, h('b', {}, r.meta.white), h('span', { className: 'muted' }, ' vs '), h('b', {}, r.meta.black)),
-      score, h('span', { className: 'muted recent-meta' }, [r.meta.result, day(r.savedAt)].filter(Boolean).join(' · ')))))
-    const { accuracy } = await bookReport(r)
-    const show = (n: number | null) => (n === null ? '–' : n.toFixed(0))
-    score.textContent = `${show(accuracy.w)} – ${show(accuracy.b)}`
-    score.title = 'Accuracy, White – Black'
-  })
+  const recent = savedReviews()
 
   const el = h('div', { className: 'home' },
     h('section', { className: 'home-main' },
@@ -177,10 +160,73 @@ export function homeView(notice?: string): View {
         h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
         h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
     recent,
-    h('footer', { className: 'home-footer muted' }, 'Free software under the GPL. ',
-      h('a', { href: SOURCE, target: '_blank', rel: 'noopener' }, 'Source code')))
+    h('footer', { className: 'home-footer' }, h('a', { href: '#/licences' }, 'Licences')))
   pick(prefs().tab)
   return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; removeEventListener('pointermove', track) } }
+}
+
+/** The list of saved reviews, with a way to delete them and to change your mind. */
+function savedReviews(): HTMLElement {
+  const count = h('span', { className: 'muted' })
+  const note = h('p', { className: 'muted' })
+  const list = h('ul')
+  const more = h('button', { type: 'button', className: 'button quiet' }, 'Show more')
+  const queue = reviews()
+
+  const summarise = () => {
+    const total = reviews().length
+    count.textContent = total ? String(total) : ''
+    const used = spaceUsed()
+    note.textContent = !total
+      ? 'Games you review are kept here, in this browser, so you can reopen them instantly.'
+      : used >= 0.8
+        ? `Saved reviews fill about ${Math.round(used * 100)}% of the space this browser allows. Delete some you no longer need to make room.`
+        : ''
+    note.classList.toggle('warning', used >= 0.8)
+    note.hidden = !note.textContent
+  }
+
+  const row = (r: SavedReview): HTMLLIElement => {
+    const names = `${r.meta.white} vs ${r.meta.black}`
+    const score = h('span', { className: 'recent-score' })
+    const item = h('li', {},
+      h('a', { href: `#/review/${r.id}` },
+        h('span', {}, h('b', {}, r.meta.white), h('span', { className: 'muted' }, ' vs '), h('b', {}, r.meta.black)),
+        score, h('span', { className: 'muted recent-meta' }, [r.meta.result, day(r.savedAt)].filter(Boolean).join(' · '))),
+      h('button', { type: 'button', className: 'icon-button', title: 'Delete this review', 'aria-label': `Delete the review of ${names}`, onclick: remove },
+        icon('M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7')))
+    void bookReport(r).then(({ accuracy }) => {
+      const show = (n: number | null) => (n === null ? '–' : n.toFixed(0))
+      score.textContent = `${show(accuracy.w)} – ${show(accuracy.b)}`
+      score.title = 'Accuracy, White – Black'
+    })
+
+    function remove() {
+      const gone = h('li', { className: 'deleted' })
+      const undo = h('button', { type: 'button', className: 'text-button', onclick: () => {
+        if (!saveReview(r)) return void (gone.firstChild!.textContent = 'No room to bring it back.')
+        const back = row(r)
+        gone.replaceWith(back)
+        summarise()
+        back.querySelector('a')?.focus()
+      } }, 'Undo')
+      gone.append(h('span', { className: 'muted', role: 'status' }, `Deleted ${names}.`), undo)
+      if (!deleteReview(r.id)) return
+      item.replaceWith(gone)
+      summarise()
+      undo.focus()
+    }
+    return item
+  }
+
+  const fill = () => {
+    list.append(...queue.splice(0, 12).map(row))
+    more.hidden = !queue.length
+  }
+  more.onclick = fill
+  fill()
+  summarise()
+  return h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more)
 }
 
 export const icon = (d: string) =>

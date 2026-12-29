@@ -6,6 +6,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './styles.css'
 import { h, svg } from './dom'
 import { homeView } from './home'
+import { licencesView } from './licences'
 import { reviewView } from './review'
 import { findReview, pending, prefs, setPrefs } from './store'
 
@@ -41,7 +42,7 @@ function route() {
   view?.destroy?.()
   const id = /^#\/review\/(\w+)$/.exec(location.hash)?.[1]
   const game = id ? pending(id) ?? findReview(id) : null
-  view = game
+  view = location.hash === '#/licences' ? licencesView() : game
     ? reviewView(game, findReview(game.id))
     : homeView(id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
   newReview.hidden = !game

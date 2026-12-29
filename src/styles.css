@@ -138,10 +138,27 @@ button { cursor: pointer; }
 .versus { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .versus b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-footer { grid-column: 1 / -1; font-size: 0.875rem; }
+.home-footer a { color: var(--muted); }
+
+.licences { max-width: 720px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px; }
+.licences h1 { margin-bottom: 14px; }
+.licences h2 { margin: 32px 0 6px; }
+.licences ul { margin-bottom: 28px; }
+.licences li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-top: 1px solid var(--line); }
+.licences li > :first-child { display: grid; flex: 1 1 260px; }
+.licences li > :last-child { display: flex; gap: 16px; }
+.licences p + p { margin-top: 12px; }
 .recent { padding-top: 12px; }
 .recent h2 { margin-bottom: 8px; }
+.recent h2 .muted { font-weight: 500; }
+.recent .warning { padding: 10px 12px; margin-bottom: 8px; border-radius: var(--radius); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); color: var(--ink); }
+.recent li { display: flex; align-items: center; gap: 4px; }
 .recent li + li { border-top: 1px solid var(--line); }
-.recent a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.recent li .icon-button { flex: none; color: var(--muted); }
+.recent li .icon-button svg { width: 19px; height: 19px; }
+.recent li .icon-button:hover { color: var(--error); }
+.recent .deleted { gap: 12px; min-height: 68px; justify-content: space-between; overflow-wrap: anywhere; }
+.recent a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .recent a:hover b { text-decoration: underline; }
 .recent-score { font: 600 0.95rem/1.6 var(--mono); white-space: nowrap; }
 .recent-meta { grid-column: 1 / -1; font-size: 0.875rem; }
@@ -238,6 +255,9 @@ button { cursor: pointer; }
 .accuracy-row th { text-align: center !important; }
 .footnote { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 10px; font-size: 0.875rem; }
 
+.unsaved { margin: 0 18px 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
+.unsaved p { margin-bottom: 8px; }
+.unsaved .button { white-space: normal; padding-block: 8px; }
 .practise { padding: 6px 0 10px; }
 .drill { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; border-top: 1px solid var(--line); }
 .drill ol { margin: 8px -8px 14px; }

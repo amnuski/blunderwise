@@ -24,6 +24,9 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
 8. **Play** (`src/autoplay.ts`): steps through the game, waiting for each reading to finish. Space
    plays and pauses.
 
+Reviews are saved in the browser (`src/store.ts`), usually with room for a few hundred games.
+None is ever deleted automatically: when space runs out, the site asks what to do.
+
 | Win chance lost | Grade |
 | --- | --- |
 | Engine's first choice | Best |

@@ -16,7 +16,7 @@ import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
 import { exercise, judge, practiceMoves, resultText, unaided, type Exercise } from './practice'
 import { CUE_END, cueOf, playCue, playMove } from './sound'
-import { prefs, saveReview, setPrefs } from './store'
+import { deleteOldest, keepSafe, prefs, reviews, saveReview, setPrefs } from './store'
 import type { Eval, Game, Grade, SavedReview, Side } from './types'
 import { hush, isFemale, say, supported, voices } from './voice'
 import type { View } from './main'
@@ -105,6 +105,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const coachActions = h('div', { className: 'row' })
   const coach = h('section', { className: 'coach', 'aria-live': 'polite' },
     h('div', { className: 'coach-owl' }, bird.el), h('div', { className: 'coach-body' }, coachHead, coachText, coachActions))
+  const unsaved = h('div', { className: 'unsaved', role: 'alert', hidden: true })
   const graph = chart(total, (p) => goTo(p))
   const tabNames = [['summary', 'Summary'], ['moves', 'Moves']] as const
   const tabButtons = tabNames.map(([id, label]) => h('button', {
@@ -203,7 +204,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   const el = h('div', { className: 'review' },
     h('div', { className: 'table' }, topStrip, h('div', { className: 'board-row' }, bar, boardEl), bottomStrip, controls),
-    h('div', { className: 'panel' }, coach, graph.el, tabs, summary, movesPanel, drillPanel, audio))
+    h('div', { className: 'panel' }, coach, unsaved, graph.el, tabs, summary, movesPanel, drillPanel, audio))
 
   // ---- Position ----------------------------------------------------------
   const line = (): Move[] => drill?.attempt ? [...played.slice(0, ply), drill.attempt] : detour ? [...played.slice(0, detour.base), ...detour.moves.slice(0, detour.at)] : played.slice(0, ply)
@@ -686,9 +687,8 @@ export function reviewView(game: Game, saved?: SavedReview): View {
       })
       analysing = undefined
       const review: SavedReview = { ...game, depth, evals: result, savedAt: Date.now() }
-      const stored = saveReview(review)
+      keep(review)
       await show(review)
-      if (!stored) coachText.textContent += " This browser's storage is full, so the review won't be here next time."
     } catch (e) {
       if (signal.aborted) return
       analysing = undefined
@@ -698,6 +698,25 @@ export function reviewView(game: Game, saved?: SavedReview): View {
       coachText.textContent = e instanceof Error ? e.message : 'The engine stopped unexpectedly.'
       coachActions.replaceChildren(h('button', { type: 'button', className: 'button', onclick: () => analyse(depth) }, 'Try again'), cancel)
     }
+  }
+
+  /** Saves the review. With no room left, the user decides what goes, if anything. */
+  function keep(r: SavedReview) {
+    if (saveReview(r)) {
+      unsaved.hidden = true
+      keepSafe()
+      return
+    }
+    const oldest = Math.min(5, reviews().length)
+    unsaved.replaceChildren(
+      h('p', {}, oldest
+        ? "This review isn't saved: your saved reviews have used up the space this browser allows."
+        : "This review isn't saved: this browser isn't letting the site store anything."),
+      oldest ? h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'button', onclick: () => { deleteOldest(oldest); keep(r) } },
+          oldest === 1 ? 'Delete the oldest review and save this one' : `Delete the ${oldest} oldest and save this one`),
+        h('button', { type: 'button', className: 'button quiet', onclick: () => { unsaved.hidden = true } }, 'Not now')) : '')
+    unsaved.hidden = false
   }
 
   async function show(r: SavedReview) {
