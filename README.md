@@ -57,6 +57,9 @@ pages, so `server/chesscom.js` fetches game lists for the page. `api/chesscom.js
 Vercel and `vite.config.ts` runs it locally. On a host without functions everything else still
 works, including Lichess and pasted games.
 
+Visits are counted by Vercel Web Analytics once you press Enable under Analytics in the Vercel
+dashboard. It uses no cookies and is not loaded by `npm run dev`.
+
 ## Licence
 
 GPL-3.0-or-later, because Stockfish and the Chessground board are GPL. If you publish

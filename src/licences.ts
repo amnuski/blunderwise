@@ -27,6 +27,10 @@ const CREDITS: Credit[] = [
     name: 'Lichess chess openings', use: 'The names of openings',
     licence: 'CC0, public domain', source: 'https://github.com/lichess-org/chess-openings',
   },
+  {
+    name: 'Vercel Web Analytics', use: 'Counts visits anonymously, without cookies',
+    licence: 'MIT', text: 'licences/vercel-analytics.txt', source: 'https://github.com/vercel/analytics',
+  },
 ]
 
 const link = (href: string, text: string, label?: string) =>

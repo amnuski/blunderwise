@@ -4,6 +4,7 @@ import '@fontsource-variable/red-hat-mono'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './styles.css'
+import { inject } from '@vercel/analytics'
 import { h, svg } from './dom'
 import { homeView } from './home'
 import { licencesView } from './licences'
@@ -52,3 +53,6 @@ function route() {
 }
 addEventListener('hashchange', route)
 route()
+
+// Counts visits on the live site only. The part after # is dropped, so no review's address is sent.
+if (import.meta.env.PROD) inject({ beforeSend: (event) => ({ ...event, url: event.url.split('#')[0] }) })
