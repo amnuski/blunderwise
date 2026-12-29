@@ -11,7 +11,8 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
 
 ## How a review works
 
-1. **Import** (`src/sources.ts`): games come from Chess.com, Lichess or a pasted PGN.
+1. **Import** (`src/sources.ts`): games come from Chess.com, Lichess or a pasted PGN. Games you
+   have already reviewed get a tick and your accuracy.
 2. **Analyse** (`src/engine.ts`): up to four engines share the positions, two best lines each.
 3. **Grade** (`src/grade.ts`): scores become win chances, and the chance a move gives
    away sets its grade. Sacrifices are detected in `src/material.ts`.

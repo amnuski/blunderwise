@@ -1,11 +1,11 @@
 import { h, svg } from './dom'
 import { owl } from './owl'
 import {
-  chessComGames, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
+  chessComGames, gameUrl, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
   type GameListing, type Page,
 } from './sources'
 import { deleteReview, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
-import { bookReport } from './book'
+import { accuracyOf } from './grade'
 import type { Game, SavedReview } from './types'
 import type { View } from './main'
 
@@ -38,6 +38,8 @@ export function homeView(notice?: string): View {
   const results = h('div', { className: 'games' })
   const formSlot = h('div')
   let request = 0
+  /** Ticks the listed games that have a saved review; runs again when reviews are deleted or brought back. */
+  let mark = () => {}
 
   const attempt = async (busyText: string, job: (stale: () => boolean) => Promise<void>) => {
     const mine = ++request
@@ -55,7 +57,7 @@ export function homeView(notice?: string): View {
     }
   }
 
-  const row = (g: GameListing) => h('li', {}, h('button', {
+  const row = (g: GameListing, reviewed: HTMLElement) => h('li', {}, h('button', {
     type: 'button', className: 'game-row',
     onclick: () => attempt('', async () => start(parseGame(g.pgn, g.me))),
   },
@@ -63,6 +65,7 @@ export function homeView(notice?: string): View {
     h('span', { className: 'versus' },
       h('i', { className: `side ${g.me}`, title: `You played ${g.me === 'w' ? 'White' : 'Black'}` }),
       h('b', {}, g.opponent), g.opponentElo && h('span', { className: 'muted' }, g.opponentElo)),
+    reviewed,
     h('span', { className: 'muted speed' }, g.speed),
     h('span', { className: 'muted' }, day(g.playedAt))))
 
@@ -71,9 +74,23 @@ export function homeView(notice?: string): View {
     const moreButton = h('button', { type: 'button', className: 'button quiet' }, 'Show older games')
     let queue: GameListing[] = []
     let page = first
+    const ticks = new Map<GameListing, HTMLElement>()
+    mark = () => {
+      const saved = new Map(reviews().filter((r) => r.meta.url).map((r) => [r.meta.url, r]))
+      for (const [g, el] of ticks) {
+        const review = saved.get(gameUrl(g.pgn))
+        if (!review) el.replaceChildren()
+        else if (!el.firstChild) el.append(...tick(review, g))
+      }
+    }
     const fill = () => {
-      list.append(...queue.splice(0, BATCH).map(row))
+      list.append(...queue.splice(0, BATCH).map((g) => {
+        const el = h('span', { className: 'reviewed' })
+        ticks.set(g, el)
+        return row(g, el)
+      }))
       moreButton.hidden = !queue.length && !page.more
+      mark()
     }
     moreButton.onclick = () => queue.length
       ? fill()
@@ -149,7 +166,7 @@ export function homeView(notice?: string): View {
       h('input', { type: 'radio', name: 'depth', value, checked: prefs().depth === value, onchange: () => setPrefs({ depth: value }) }),
       h('b', {}, label), h('span', { className: 'muted' }, hint))))
 
-  const recent = savedReviews()
+  const recent = savedReviews(() => mark())
 
   const el = h('div', { className: 'home' },
     h('section', { className: 'home-main' },
@@ -165,8 +182,18 @@ export function homeView(notice?: string): View {
   return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; removeEventListener('pointermove', track) } }
 }
 
+/** A tick with the accuracy of the player whose games are listed. */
+function tick(r: SavedReview, g: GameListing): (Node | string)[] {
+  const accuracy = accuracyOf(r, r.evals)[g.me]
+  return [
+    icon('M5 12.5l4.5 4.5L19 7.5'),
+    h('span', { className: 'visually-hidden' }, accuracy === null ? 'Reviewed' : 'Reviewed, accuracy '),
+    accuracy === null ? '' : `${accuracy.toFixed(0)}%`,
+  ]
+}
+
 /** The list of saved reviews, with a way to delete them and to change your mind. */
-function savedReviews(): HTMLElement {
+function savedReviews(onChange: () => void): HTMLElement {
   const count = h('span', { className: 'muted' })
   const note = h('p', { className: 'muted' })
   const list = h('ul')
@@ -195,11 +222,10 @@ function savedReviews(): HTMLElement {
         score, h('span', { className: 'muted recent-meta' }, [r.meta.result, day(r.savedAt)].filter(Boolean).join(' · '))),
       h('button', { type: 'button', className: 'icon-button', title: 'Delete this review', 'aria-label': `Delete the review of ${names}`, onclick: remove },
         icon('M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7')))
-    void bookReport(r).then(({ accuracy }) => {
-      const show = (n: number | null) => (n === null ? '–' : n.toFixed(0))
-      score.textContent = `${show(accuracy.w)} – ${show(accuracy.b)}`
-      score.title = 'Accuracy, White – Black'
-    })
+    const accuracy = accuracyOf(r, r.evals)
+    const show = (n: number | null) => (n === null ? '–' : n.toFixed(0))
+    score.textContent = `${show(accuracy.w)} – ${show(accuracy.b)}`
+    score.title = 'Accuracy, White – Black'
 
     function remove() {
       const gone = h('li', { className: 'deleted' })
@@ -208,12 +234,14 @@ function savedReviews(): HTMLElement {
         const back = row(r)
         gone.replaceWith(back)
         summarise()
+        onChange()
         back.querySelector('a')?.focus()
       } }, 'Undo')
       gone.append(h('span', { className: 'muted', role: 'status' }, `Deleted ${names}.`), undo)
       if (!deleteReview(r.id)) return
       item.replaceWith(gone)
       summarise()
+      onChange()
       undo.focus()
     }
     return item

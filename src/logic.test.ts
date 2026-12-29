@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { silentDelay } from './autoplay'
 import { parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
-import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
+import { accuracyOf, bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { iconOf } from './grades'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
-import { lichessGameId, parseGame } from './sources'
+import { gameUrl, lichessGameId, parseGame } from './sources'
 import { exercise, judge, practiceMoves, resultText, unaided } from './practice'
 import { cueOf, soundOf } from './sound'
 import { spoken } from './voice'
@@ -68,6 +68,7 @@ describe('grading', () => {
     expect(explain(r.moves[2], evals[2], evals[3])).toBe('Allows a forced mate in 1, starting with Qh4#. e4 avoided it.')
     expect(r.accuracy.b!).toBeGreaterThan(99)
     expect(r.accuracy.w!).toBeLessThan(60)
+    expect(accuracyOf({ startFen: START, moves }, evals)).toEqual(r.accuracy)
   })
   it('does not describe a recapture as winning a piece', () => {
     // 1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3
@@ -210,6 +211,13 @@ describe('practice', () => {
 })
 
 describe('import', () => {
+  it('finds the address of a game, which saved reviews are matched by', () => {
+    const chessCom = '[Event "Live Chess"]\n[Site "Chess.com"]\n[Link "https://www.chess.com/game/live/a1-b2"]\n\n1. e4 *'
+    expect(gameUrl(chessCom)).toBe('https://www.chess.com/game/live/a1-b2')
+    expect(parseGame(chessCom).meta.url).toBe('https://www.chess.com/game/live/a1-b2')
+    expect(gameUrl('[Site "https://lichess.org/abcd1234"]\n\n1. e4 *')).toBe('https://lichess.org/abcd1234')
+    expect(gameUrl('1. e4 e5')).toBeUndefined()
+  })
   it('reads a chess.com PGN with clocks', () => {
     const g = parseGame('[White "a"]\n[Black "b"]\n[Result "0-1"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:02:58.3]} 0-1')
     expect(g.moves).toEqual(['e2e4', 'e7e5'])

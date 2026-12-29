@@ -2,7 +2,6 @@ import { Chess } from 'chess.js'
 import type { Game, Side } from './types'
 
 export interface GameListing {
-  id: string
   pgn: string
   me: Side
   opponent: string
@@ -58,7 +57,7 @@ export async function chessComGames(name: string): Promise<Page> {
         const me: Side = g.white.username.toLowerCase() === user ? 'w' : 'b'
         const [mine, theirs] = me === 'w' ? [g.white, g.black] : [g.black, g.white]
         return {
-          id: g.url, pgn: g.pgn, me, opponent: theirs.username, opponentElo: theirs.rating,
+          pgn: g.pgn, me, opponent: theirs.username, opponentElo: theirs.rating,
           myElo: mine.rating, speed: g.time_class, playedAt: g.end_time * 1000,
           outcome: mine.result === 'win' ? 'win' : theirs.result === 'win' ? 'loss' : 'draw',
         }
@@ -85,7 +84,7 @@ export async function lichessGames(name: string, until?: number): Promise<Page> 
       const me: Side = g.players.white.user?.name.toLowerCase() === user.toLowerCase() ? 'w' : 'b'
       const [mine, theirs] = me === 'w' ? [g.players.white, g.players.black] : [g.players.black, g.players.white]
       return {
-        id: g.id, pgn: g.pgn, me, speed: g.speed, playedAt: g.createdAt,
+        pgn: g.pgn, me, speed: g.speed, playedAt: g.createdAt,
         opponent: theirs.user?.name ?? (theirs.aiLevel ? `Computer level ${theirs.aiLevel}` : 'Anonymous'),
         opponentElo: theirs.rating, myElo: mine.rating,
         outcome: !g.winner ? 'draw' : (g.winner === 'white') === (me === 'w') ? 'win' : 'loss',
@@ -101,6 +100,13 @@ export const lichessGameId = (text: string) =>
 
 export const lichessGame = async (id: string) =>
   (await get(`https://lichess.org/game/export/${id}?clocks=true`, 'Lichess', 'application/x-chess-pgn')).text()
+
+/**
+ * The game's own page, as its PGN gives it. A saved review of the game is recognised by it:
+ * Chess.com's game list uses a second, different address for the same game.
+ */
+export const gameUrl = (pgn: string) =>
+  (/^\[Link "(https:\/\/[^"]+)"/m.exec(pgn) ?? /^\[Site "(https:\/\/[^"]+)"/m.exec(pgn))?.[1]
 
 export function parseGame(pgn: string, me?: Side): Game {
   const chess = new Chess()
@@ -125,7 +131,7 @@ export function parseGame(pgn: string, me?: Side): Game {
       whiteElo: known(h.WhiteElo), blackElo: known(h.BlackElo),
       result: h.Result && h.Result !== '*' ? h.Result.replaceAll('1/2', '½') : '',
       date: known(h.Date ?? undefined), timeControl: known(h.TimeControl),
-      url: [h.Link, h.Site].find((u): u is string => /^https:\/\//.test(u ?? '')),
+      url: gameUrl(pgn),
     },
   }
 }

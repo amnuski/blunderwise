@@ -150,6 +150,11 @@ export function gradeGame(
   return { moves, counts, opening, accuracy: gameAccuracy(moves, evals) }
 }
 
+/** Accuracy alone. Grading a whole game takes up to a second, too long for a list of games. */
+export const accuracyOf = (game: Pick<Game, 'startFen' | 'moves'>, evals: Eval[]): Report['accuracy'] =>
+  gameAccuracy(replay(game.startFen, game.moves).map((move, i) => (
+    { side: move.color, loss: moveLoss(move, evals[i], evals[i + 1]).loss })), evals)
+
 export const moveAccuracy = (loss: number) =>
   Math.min(100, Math.max(0, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669))
 
@@ -157,7 +162,7 @@ export const moveAccuracy = (loss: number) =>
  * Lichess's published method: sharp phases of the game weigh more, and the
  * harmonic mean keeps one terrible move from vanishing in the average.
  */
-function gameAccuracy(moves: GradedMove[], evals: Eval[]): Record<Side, number | null> {
+function gameAccuracy(moves: Pick<GradedMove, 'side' | 'loss'>[], evals: Eval[]): Record<Side, number | null> {
   const chances = evals.map(evalChance)
   const size = Math.min(8, Math.max(2, Math.floor(moves.length / 10)))
   const weights = moves.map((_, i) => {
