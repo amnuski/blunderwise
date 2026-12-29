@@ -5,6 +5,6 @@ Name each file after the sound it replaces (mp3, wav, ogg, webm or m4a):
 - `opponent`: the other side's move
 - `capture`, `castle`, `check`, `promote`
 - `end`: checkmate
-- `brilliant`, `great`, `blunder`: played just after the move itself
+- `brilliant`, `great`, `tricky`, `blunder`: played just after the move itself
 
 Only use sounds you have the right to use if you publish the site.

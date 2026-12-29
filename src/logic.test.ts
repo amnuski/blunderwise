@@ -130,7 +130,7 @@ describe('sound and voice', () => {
     expect(soundOf(play('4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1', 'Qe2+'), 'w')).toBe('check')
   })
   it('gives only brilliant, great and blunder moves their own cue', () => {
-    expect((['brilliant', 'great', 'blunder'] as const).map(cueOf)).toEqual(['brilliant', 'great', 'blunder'])
+    expect((['brilliant', 'great', 'tricky', 'blunder'] as const).map(cueOf)).toEqual(['brilliant', 'great', 'tricky', 'blunder'])
     expect((['best', 'book', 'mistake', 'miss', undefined] as const).map(cueOf)).toEqual(Array(5).fill(undefined))
   })
   it('reads notation as words', () => {

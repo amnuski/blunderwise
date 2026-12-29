@@ -3,13 +3,13 @@ import type { Grade } from './types'
 
 export type Sound = 'move' | 'opponent' | 'capture' | 'castle' | 'check' | 'promote' | 'end'
 /** Grades that get their own sound after the move. */
-export type Cue = 'brilliant' | 'great' | 'blunder'
+export type Cue = 'brilliant' | 'great' | 'tricky' | 'blunder'
 
 export const cueOf = (grade?: Grade): Cue | undefined =>
-  grade === 'brilliant' || grade === 'great' || grade === 'blunder' ? grade : undefined
+  grade === 'brilliant' || grade === 'great' || grade === 'tricky' || grade === 'blunder' ? grade : undefined
 /** When a cue starts, and when it has faded enough to talk over, in seconds after the move. */
 const CUE_START = 0.12
-export const CUE_END: Record<Cue, number> = { brilliant: 1, great: 0.75, blunder: 0.8 }
+export const CUE_END: Record<Cue, number> = { brilliant: 1, great: 0.75, tricky: 0.75, blunder: 0.8 }
 
 /** `me` is the side at the bottom of the board; the other side's moves sound a little lower. */
 export function soundOf(move: Move, me: Color): Sound {
@@ -71,6 +71,13 @@ export function schedule(ctx: BaseAudioContext, sound: Sound | Cue, at = ctx.cur
         note(ctx, at + i * 0.12, 0.05, p * 2.76, 0.18)
       })
       return
+    case 'tricky': // two sly plucks that clash, then a slide up like a question
+      ;[587, 831].forEach((p, i) => {
+        note(ctx, at + i * 0.1, 0.2, p, 0.16, 'triangle')
+        note(ctx, at + i * 0.1, 0.05, p * 2, 0.08)
+      })
+      note(ctx, at + 0.23, 0.17, 659, 0.34, 'triangle', 988)
+      return note(ctx, at + 0.23, 0.04, 1318, 0.26, 'sine', 1976)
     case 'blunder': // two sinking notes, the second lower and longer
       note(ctx, at, 0.17, 294, 0.24, 'triangle', 262)
       note(ctx, at, 0.05, 588, 0.2, 'triangle', 524)
