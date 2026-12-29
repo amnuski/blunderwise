@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Blunderwise">
+<title>Blunderwise</title>
+<rect width="512" height="512" rx="112" fill="#14213D"/>
+<path fill="#F4EBD9" d="M120 112q0-12 12-12h44q12 0 12 12v28h40v-28q0-12 12-12h32q12 0 12 12v28h40v-28q0-12 12-12h44q12 0 12 12v142q0 22-22 28l-18 5 14 71h20q14 0 14 14v24q0 14-14 14H126q-14 0-14-14v-24q0-14 14-14h20l14-71-18-5q-22-6-22-28z"/>
+<circle cx="196" cy="210" r="48" fill="#F2A541"/><circle cx="316" cy="210" r="48" fill="#F2A541"/>
+<circle cx="202" cy="212" r="23" fill="#14213D"/><circle cx="310" cy="212" r="23" fill="#14213D"/>
+<circle cx="210" cy="203" r="7" fill="#F4EBD9"/><circle cx="318" cy="203" r="7" fill="#F4EBD9"/>
+<path fill="#D9782D" d="M256 280l-20-32q-3-8 6-8h28q9 0 6 8z"/>
+</svg>

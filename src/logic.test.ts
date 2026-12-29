@@ -1,0 +1,139 @@
+import { Chess } from 'chess.js'
+import { describe, expect, it } from 'vitest'
+import { parseInfo } from './engine'
+import { explain, lineSan, lineScore } from './explain'
+import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
+import { captureGain, sacrifice } from './material'
+import { gameRating } from './rating'
+import { lichessGameId, parseGame } from './sources'
+import { soundOf } from './sound'
+import { spoken } from './voice'
+import type { Eval, Line } from './types'
+
+const START = new Chess().fen()
+const at = (...lines: Line[]): Eval => ({ depth: 15, lines })
+const play = (fen: string, san: string) => new Chess(fen).move(san)
+
+describe('material', () => {
+  it('sees through defended and undefended captures', () => {
+    // Queen takes a pawn guarded by a pawn: +1 -9.
+    expect(captureGain(play('4k3/8/2p5/3p4/8/8/3Q4/4K3 w - - 0 1', 'Qxd5'))).toBe(-8)
+    expect(captureGain(play('4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1', 'Qxd5'))).toBe(3)
+  })
+  it("recognises Morphy's queen sacrifice", () => {
+    const m = play('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16', 'Qb8+')
+    expect(sacrifice(m)).toEqual({ piece: 'q', square: 'b8' })
+  })
+  it('does not call an even trade a sacrifice', () => {
+    const m = play('r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', 'Bxc6')
+    expect(sacrifice(m)).toBeNull()
+  })
+})
+
+describe('scores', () => {
+  it('maps evaluations to win chances', () => {
+    expect(whiteChance({ cp: 0, pv: [] })).toBe(50)
+    expect(whiteChance({ mate: -3, pv: [] })).toBe(0)
+    expect(whiteChance({ cp: 100, pv: [] })).toBeCloseTo(59.1, 1)
+    expect(moveAccuracy(0)).toBeCloseTo(100, 1)
+  })
+  it('reads engine output from White’s side and skips bounds', () => {
+    expect(parseInfo('info depth 12 seldepth 17 multipv 2 score cp 30 nodes 9 nps 1 time 3 pv e7e5 g1f3', -1))
+      .toEqual({ rank: 1, depth: 12, line: { cp: -30, pv: ['e7e5', 'g1f3'] } })
+    expect(parseInfo('info depth 12 seldepth 17 multipv 1 score cp 30 lowerbound nodes 9 pv e7e5', 1)).toBeNull()
+  })
+  it('formats scores and lines', () => {
+    expect(lineScore({ cp: -154, pv: [] })).toBe('-1.5')
+    expect(lineScore({ mate: -2, pv: [] })).toBe('-M2')
+    expect(lineSan(START, ['e2e4', 'e7e5', 'g1f3'])).toBe('1. e4 e5 2. Nf3')
+  })
+})
+
+describe('grading', () => {
+  // 1. f3 e5 2. g4 Qh4#
+  const moves = ['f2f3', 'e7e5', 'g2g4', 'd8h4']
+  const evals: Eval[] = [
+    at({ cp: 30, pv: ['e2e4'] }, { cp: 28, pv: ['d2d4'] }),
+    at({ cp: -60, pv: ['e7e5'] }, { cp: -50, pv: ['d7d5'] }),
+    at({ cp: -70, pv: ['e2e4'] }, { cp: -80, pv: ['b1c3'] }),
+    at({ mate: -1, pv: ['d8h4'] }, { cp: -150, pv: ['d7d5'] }),
+    { depth: 0, lines: [], over: 'black' },
+  ]
+  it("grades fool's mate", () => {
+    const r = gradeGame({ startFen: START, moves }, evals, {})
+    expect(r.moves.map((m) => m.grade)).toEqual(['inaccuracy', 'best', 'blunder', 'best'])
+    expect(explain(r.moves[2], evals[2], evals[3])).toBe('Allows a forced mate in 1, starting with Qh4#. e4 avoided it.')
+    expect(r.accuracy.b!).toBeGreaterThan(99)
+    expect(r.accuracy.w!).toBeLessThan(60)
+  })
+  it('does not describe a recapture as winning a piece', () => {
+    // 1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3
+    const line = ['e2e4', 'e7e5', 'g1f3', 'd7d6', 'd2d4', 'c8g4', 'd4e5', 'g4f3']
+    const e = [...line.map((m) => at({ cp: 90, pv: [m] })), at({ cp: 190, pv: ['d1f3'] })]
+    e[7] = at({ cp: 90, pv: ['b8d7'] }, { cp: 120, pv: ['d8d7'] })
+    const r = gradeGame({ startFen: START, moves: line }, e, {})
+    expect(r.moves[7].grade).toBe('inaccuracy')
+    expect(explain(r.moves[7], e[7], e[8])).not.toContain('wins')
+  })
+  it('labels theory until the game leaves it', () => {
+    const f3 = play(START, 'f3').after
+    const r = gradeGame({ startFen: START, moves }, evals, { [bookKey(f3)]: 'A00 Barnes Opening' })
+    expect(r.moves[0].grade).toBe('book')
+    expect(r.moves[1].grade).toBe('best')
+    expect(r.opening).toBe('A00 Barnes Opening')
+  })
+})
+
+describe('sound and voice', () => {
+  it('picks a sound for each kind of move', () => {
+    expect(soundOf(play(START, 'e4'), 'w')).toBe('move')
+    expect(soundOf(play(START, 'e4'), 'b')).toBe('opponent')
+    expect(soundOf(play('4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1', 'Qxd5'), 'w')).toBe('capture')
+    expect(soundOf(play('4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'O-O'), 'w')).toBe('castle')
+    expect(soundOf(play('4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1', 'Qe2+'), 'w')).toBe('check')
+  })
+  it('reads notation as words', () => {
+    expect(spoken('Nxb5+. Great move.')).toBe('knight takes B5 check. Great move.')
+    expect(spoken('Nbd7')).toBe('knight B to D7')
+    expect(spoken('R1xe2')).toBe('rook 1 takes E2')
+    expect(spoken('cxb5')).toBe('C takes B5')
+    expect(spoken('O-O-O')).toBe('castles queenside')
+    expect(spoken('e8=Q#')).toBe('E8 promoting to a queen checkmate')
+    expect(spoken('Offers the queen on b8, and the engine agrees it works.')).toBe('Offers the queen on B8, and the engine agrees it works.')
+    expect(spoken('Allows a forced mate in 3.')).toBe('Allows a forced mate in 3.')
+  })
+})
+
+describe('game rating', () => {
+  it('matches the calibration data for typical games', () => {
+    expect(gameRating(76.5, 40, '1700')).toBe(1700)
+    expect(gameRating(59, 40, '700')).toBe(700)
+  })
+  it('rises with accuracy and stays in range', () => {
+    const all = Array.from({ length: 101 }, (_, a) => gameRating(a, 40, '1500')!)
+    expect(all.every((r, i) => !i || r >= all[i - 1])).toBe(true)
+    expect([all[0], all[100]]).toEqual([800, 2350])
+  })
+  it('gives nothing for very short games', () => {
+    expect(gameRating(95, 6, '1500')).toBeNull()
+    expect(gameRating(null, 40)).toBeNull()
+  })
+})
+
+describe('import', () => {
+  it('reads a chess.com PGN with clocks', () => {
+    const g = parseGame('[White "a"]\n[Black "b"]\n[Result "0-1"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:02:58.3]} 0-1')
+    expect(g.moves).toEqual(['e2e4', 'e7e5'])
+    expect(g.clocks).toEqual(['03:00', '02:58'])
+    expect(g.meta.result).toBe('0-1')
+  })
+  it('rejects text that is not a game', () => {
+    expect(() => parseGame('hello there')).toThrow()
+    expect(() => parseGame('')).toThrow()
+  })
+  it('finds Lichess game ids but not user names', () => {
+    expect(lichessGameId('https://lichess.org/q7ZvsdUF/black#12')).toBe('q7ZvsdUF')
+    expect(lichessGameId('https://lichess.org/q7ZvsdUFabcd')).toBe('q7ZvsdUF')
+    expect(lichessGameId('thibault')).toBeUndefined()
+  })
+})

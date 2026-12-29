@@ -1,0 +1,187 @@
+import { h, svg } from './dom'
+import { owl } from './owl'
+import {
+  chessComGames, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
+  type GameListing, type Page,
+} from './sources'
+import { prefs, reviews, setPending, setPrefs, type Prefs } from './store'
+import { bookReport } from './book'
+import type { Game } from './types'
+import type { View } from './main'
+
+const TABS: [Prefs['tab'], string][] = [['chesscom', 'Chess.com'], ['lichess', 'Lichess'], ['pgn', 'Paste a game']]
+const DEPTHS: [number, string, string][] = [
+  [13, 'Quick', 'A few seconds'], [15, 'Standard', 'Best for most games'], [18, 'Deep', 'Slower, more exact'],
+]
+const BATCH = 25
+/** The GPL asks that people who use the site can get its source. */
+const SOURCE = 'https://github.com/amnuski/blunderwise'
+
+const day = (t: number) => {
+  const d = new Date(t)
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+}
+
+export function homeView(notice?: string): View {
+  const bird = owl()
+  bird.mood('calm')
+  const track = (e: PointerEvent) => {
+    const b = bird.el.getBoundingClientRect()
+    bird.look((e.clientX - b.left - b.width / 2) / 260, (e.clientY - b.top - b.height / 2) / 260)
+  }
+  addEventListener('pointermove', track)
+
+  const start = (game: Game) => {
+    setPending(game)
+    location.hash = `#/review/${game.id}`
+  }
+
+  const message = h('p', { className: 'message', role: 'status' }, notice ?? '')
+  const results = h('div', { className: 'games' })
+  const formSlot = h('div')
+  let request = 0
+
+  const attempt = async (busyText: string, job: (stale: () => boolean) => Promise<void>) => {
+    const mine = ++request
+    const stale = () => mine !== request
+    message.textContent = busyText
+    message.classList.remove('error')
+    try {
+      await job(stale)
+      if (!stale()) message.textContent = ''
+    } catch (e) {
+      if (stale()) return
+      if (!(e instanceof UserError)) console.error(e)
+      message.textContent = e instanceof UserError ? e.message : 'Something went wrong loading that. Try again.'
+      message.classList.add('error')
+    }
+  }
+
+  const row = (g: GameListing) => h('li', {}, h('button', {
+    type: 'button', className: 'game-row',
+    onclick: () => attempt('', async () => start(parseGame(g.pgn, g.me))),
+  },
+    h('span', { className: `outcome ${g.outcome}` }, { win: 'Won', loss: 'Lost', draw: 'Drew' }[g.outcome]),
+    h('span', { className: 'versus' },
+      h('i', { className: `side ${g.me}`, title: `You played ${g.me === 'w' ? 'White' : 'Black'}` }),
+      h('b', {}, g.opponent), g.opponentElo && h('span', { className: 'muted' }, g.opponentElo)),
+    h('span', { className: 'muted speed' }, g.speed),
+    h('span', { className: 'muted' }, day(g.playedAt))))
+
+  const showGames = (first: Page) => {
+    const list = h('ul')
+    const moreButton = h('button', { type: 'button', className: 'button quiet' }, 'Show older games')
+    let queue: GameListing[] = []
+    let page = first
+    const fill = () => {
+      list.append(...queue.splice(0, BATCH).map(row))
+      moreButton.hidden = !queue.length && !page.more
+    }
+    moreButton.onclick = () => queue.length
+      ? fill()
+      : attempt('Loading older games…', async (stale) => {
+          const next = await page.more!()
+          if (stale()) return
+          page = next
+          queue = [...page.games]
+          fill()
+        })
+    queue = [...page.games]
+    fill()
+    results.replaceChildren(
+      page.games.length ? h('h2', {}, 'Pick a game') : h('p', { className: 'muted' }, 'No standard games found for this player.'),
+      list, moreButton)
+  }
+
+  const playerForm = (tab: 'chesscom' | 'lichess') => {
+    const site = tab === 'chesscom' ? 'Chess.com' : 'Lichess'
+    const input = h('input', {
+      id: 'player', name: 'player', value: prefs()[tab], required: true, autocomplete: 'off', spellcheck: false, autocapitalize: 'off',
+    })
+    const submit = () => attempt(`Getting games from ${site}…`, async (stale) => {
+      const name = input.value.trim()
+      results.replaceChildren()
+      const gameId = tab === 'lichess' ? lichessGameId(name) : undefined
+      if (gameId) {
+        const pgn = await lichessGame(gameId)
+        if (!stale()) start(parseGame(pgn))
+        return
+      }
+      const page = await (tab === 'chesscom' ? chessComGames(name) : lichessGames(name))
+      if (stale()) return
+      setPrefs({ [tab]: name })
+      showGames(page)
+    })
+    const form = h('form', { className: 'import', onsubmit: (e: Event) => { e.preventDefault(); submit() } },
+      h('label', { htmlFor: 'player' }, tab === 'chesscom' ? 'Your Chess.com username' : 'Your Lichess username, or a game link'),
+      h('div', { className: 'field' }, input, h('button', { className: 'button', type: 'submit' }, 'Find games')))
+    if (input.value) queueMicrotask(submit)
+    return form
+  }
+
+  const pgnForm = () => {
+    const input = h('textarea', { id: 'pgn', rows: 9, spellcheck: false, placeholder: '1. e4 e5 2. Nf3 Nc6 …' })
+    const file = h('input', {
+      type: 'file', accept: '.pgn,.txt', id: 'pgn-file', className: 'visually-hidden',
+      onchange: async () => { input.value = (await file.files?.[0]?.text()) ?? input.value },
+    })
+    return h('form', {
+      className: 'import',
+      onsubmit: (e: Event) => { e.preventDefault(); attempt('', async () => start(parseGame(input.value))) },
+    },
+      h('label', { htmlFor: 'pgn' }, 'The game in PGN format'), input,
+      h('div', { className: 'row' }, h('button', { className: 'button', type: 'submit' }, 'Review game'), file,
+        h('label', { htmlFor: 'pgn-file', className: 'button quiet' }, 'Open a file')))
+  }
+
+  const tabButtons = TABS.map(([id, label]) => h('button', {
+    type: 'button', role: 'tab', id: `tab-${id}`, 'aria-controls': 'import-panel', onclick: () => pick(id),
+  }, label))
+  const pick = (tab: Prefs['tab']) => {
+    request++
+    setPrefs({ tab })
+    if (message.textContent !== notice) message.textContent = ''
+    results.replaceChildren()
+    tabButtons.forEach((b, i) => b.setAttribute('aria-selected', String(TABS[i][0] === tab)))
+    formSlot.replaceChildren(tab === 'pgn' ? pgnForm() : playerForm(tab))
+  }
+
+  const depth = h('fieldset', { className: 'depth' }, h('legend', {}, 'Analysis'),
+    ...DEPTHS.map(([value, label, hint]) => h('label', {},
+      h('input', { type: 'radio', name: 'depth', value, checked: prefs().depth === value, onchange: () => setPrefs({ depth: value }) }),
+      h('b', {}, label), h('span', { className: 'muted' }, hint))))
+
+  const recentList = h('ul')
+  const recent = h('section', { className: 'recent' }, h('h2', {}, 'Your reviews'), recentList)
+  const saved = reviews().slice(0, 12)
+  if (!saved.length) {
+    recent.append(h('p', { className: 'muted' }, 'Games you review are kept here, in this browser, so you can reopen them instantly.'))
+  }
+  saved.forEach(async (r) => {
+    const score = h('span', { className: 'recent-score' })
+    recentList.append(h('li', {}, h('a', { href: `#/review/${r.id}` },
+      h('span', {}, h('b', {}, r.meta.white), h('span', { className: 'muted' }, ' vs '), h('b', {}, r.meta.black)),
+      score, h('span', { className: 'muted recent-meta' }, [r.meta.result, day(r.savedAt)].filter(Boolean).join(' · ')))))
+    const { accuracy } = await bookReport(r)
+    const show = (n: number | null) => (n === null ? '–' : n.toFixed(0))
+    score.textContent = `${show(accuracy.w)} – ${show(accuracy.b)}`
+    score.title = 'Accuracy, White – Black'
+  })
+
+  const el = h('div', { className: 'home' },
+    h('section', { className: 'home-main' },
+      h('div', { className: 'home-intro' }, h('div', { className: 'home-owl' }, bird.el),
+        h('div', {}, h('h1', {}, 'Review every game you play'),
+          h('p', {}, 'Stockfish runs on your own device, so there is no daily limit.'))),
+      h('div', { className: 'card' },
+        h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
+        h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
+    recent,
+    h('footer', { className: 'home-footer muted' }, 'Free software under the GPL. ',
+      h('a', { href: SOURCE, target: '_blank', rel: 'noopener' }, 'Source code')))
+  pick(prefs().tab)
+  return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; removeEventListener('pointermove', track) } }
+}
+
+export const icon = (d: string) =>
+  svg(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`)

@@ -1,0 +1,54 @@
+# Blunderwise
+
+Unlimited chess game reviews. Stockfish 19 runs in your browser, so there is no
+account, no daily limit and no analysis server.
+
+    npm install     # first time only
+    npm run dev     # opens the site
+
+Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run preview`
+(serves the build), `npm run openings` (refreshes the opening names).
+
+## How a review works
+
+1. **Import** (`src/sources.ts`): games come from Chess.com, Lichess or a pasted PGN.
+2. **Analyse** (`src/engine.ts`): up to four engines share the positions, two best lines each.
+3. **Grade** (`src/grade.ts`): scores become win chances, and the chance a move gives
+   away sets its grade. Sacrifices are detected in `src/material.ts`.
+4. **Explain** (`src/explain.ts`): turns the numbers into a sentence.
+5. **Show** (`src/review.ts`): board, chart, move list, and trying your own moves.
+6. **Hear** (`src/sound.ts`, `src/voice.ts`): move sounds are generated in the browser (put files in `src/sounds` to use your own), and the
+   browser's own speech reads each review, using a female English voice when there is one.
+
+| Win chance lost | Grade |
+| --- | --- |
+| Engine's first choice | Best |
+| under 2% | Excellent |
+| 2–5% | Good |
+| 5–10% | Inaccuracy |
+| 10–20% | Mistake |
+| 20% or more | Blunder |
+
+Brilliant is a sound sacrifice, Great is the only good move, and Missed chance is
+failing to punish the opponent's error. Accuracy uses Lichess's published formula.
+Chess.com's own formulas are private, so expect similar numbers, not identical ones.
+
+**Game rating** (`src/rating.ts`) estimates how strongly someone played in one game. It is
+halfway between the player's own rating and the rating at which their accuracy is typical,
+measured on 26,000 player-games from the Lichess open database. Treat it as a rough guide:
+accuracy varies a lot from game to game, and Lichess ratings often run higher than Chess.com's.
+
+## Putting it online
+
+The project is ready for Vercel: import the repository there and deploy, no settings needed.
+Every push to GitHub then updates the site.
+
+The site is static files plus one small function. Chess.com turns away requests made by web
+pages, so `server/chesscom.js` fetches game lists for the page. `api/chesscom.js` runs it on
+Vercel and `vite.config.ts` runs it locally. On a host without functions everything else still
+works, including Lichess and pasted games.
+
+## Licence
+
+GPL-3.0-or-later, because Stockfish and the Chessground board are GPL. If you publish
+the site, publish its source too. Opening names: lichess-org/chess-openings (CC0).

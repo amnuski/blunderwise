@@ -1,0 +1,8 @@
+node_modules
+dist
+.vercel
+.env*
+
+# Your own sound files stay on this computer: they may not be yours to publish.
+src/sounds/*
+!src/sounds/README.md
