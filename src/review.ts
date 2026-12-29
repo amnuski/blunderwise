@@ -1,4 +1,4 @@
-import { Chess, type Move, type Square } from 'chess.js'
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { Chessground } from '@lichess-org/chessground'
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
@@ -65,6 +65,8 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   let tab: 'summary' | 'moves' = 'summary'
   let analysing: AbortController | undefined
   let gone = false
+  /** The choice of piece, while a pawn waits on the last rank. */
+  let picker: HTMLElement | undefined
 
   // ---- Board -------------------------------------------------------------
   const boardEl = h('div', { className: 'board' })
@@ -246,9 +248,49 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const isKey = (m: GradedMove) => KEY_GRADES.includes(m.grade) && (!game.me || m.side === game.me || (m.grade !== 'great' && m.grade !== 'tricky'))
 
   function onUserMove(from: Key, to: Key) {
-    if (drill) return attempt(from, to)
-    // Pawns reaching the last rank become queens; other promotions are too rare to interrupt for.
-    const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion: 'q' })
+    const { type, color } = new Chess(fen()).get(from as Square)!
+    if (type === 'p' && /[18]$/.test(to)) askPromotion(to, color, (piece) => userMove(from, to, piece))
+    else userMove(from, to)
+  }
+
+  /** Shows the four pieces on the pawn's file. Choosing none takes the move back. */
+  function askPromotion(square: Key, side: Side, choose: (piece: PieceSymbol) => void) {
+    stopPlaying()
+    const file = 'abcdefgh'.indexOf(square[0])
+    const buttons = (['q', 'n', 'r', 'b'] as const).map((p) => {
+      const piece = document.createElement('piece')
+      piece.className = `${PIECE_NAME[p]} ${side === 'w' ? 'white' : 'black'}`
+      const label = `Promote to a ${PIECE_NAME[p]}`
+      return h('button', { type: 'button', title: label, 'aria-label': label, onclick: () => { closePicker(); choose(p) } }, piece)
+    })
+    const onkeydown = (e: KeyboardEvent) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+      const letter = 'qnrb'.indexOf(e.key.toLowerCase())
+      if (e.key === 'Escape') render()
+      else if (step) buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + step + 4) % 4].focus()
+      else if (letter >= 0 && e.key.length === 1) buttons[letter].click()
+      else return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    // The queen sits on the promotion square, which is at the near edge when the other side's pawn gets there.
+    picker = h('div', { className: 'promotion', role: 'dialog', 'aria-label': 'Choose a piece', onkeydown, onclick: (e: Event) => { if (e.target === picker) render() } },
+      h('div', { className: side === bottom ? '' : 'near', style: `left: ${(bottom === 'w' ? file : 7 - file) * 12.5}%` }, ...buttons))
+    showPicker()
+    buttons[0].focus({ preventScroll: true })
+  }
+  /** Goes in the board's own box, which can be a few pixels smaller than the space for it. */
+  function showPicker() {
+    if (picker) boardEl.querySelector('cg-container')!.append(picker)
+  }
+  function closePicker() {
+    picker?.remove()
+    picker = undefined
+  }
+
+  function userMove(from: Key, to: Key, promotion?: PieceSymbol) {
+    if (drill) return attempt(from, to, promotion)
+    const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion })
     if (!detour && played[ply]?.lan === move.lan) return goTo(ply + 1)
     if (detour) {
       detour.moves = [...detour.moves.slice(0, detour.at), move]
@@ -318,13 +360,11 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     focusAction()
   }
 
-  function attempt(from: Key, to: Key) {
+  function attempt(from: Key, to: Key, promotion?: PieceSymbol) {
     if (drill?.stage !== 'ask') return
     const d = drill
     const item = d.items[d.at]
-    const { better, move: original, ply: number } = item.g
-    // Queen by default, unless the answer itself is a different promotion.
-    const promotion = better!.from === from && better!.to === to ? better!.promotion ?? 'q' : 'q'
+    const { move: original, ply: number } = item.g
     const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion })
     const checking: Drill = { ...d, stage: 'checking', attempt: move }
     drill = checking
@@ -465,6 +505,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   // ---- Drawing -----------------------------------------------------------
   function render() {
+    closePicker()
     if (!detour) liveRun++
     if (!detour && !drill) liveEngine?.stop()
     renderBoard()
@@ -748,7 +789,11 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     act()
   }
   addEventListener('keydown', onKey)
-  const resize = new ResizeObserver(() => { if (boardEl.clientWidth) ground.redrawAll() })
+  const resize = new ResizeObserver(() => {
+    if (!boardEl.clientWidth) return
+    ground.redrawAll() // empties the board element
+    showPicker()
+  })
   resize.observe(boardEl)
 
   render()
