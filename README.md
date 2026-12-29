@@ -19,6 +19,8 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
 5. **Show** (`src/review.ts`): board, chart, move list, and trying your own moves.
 6. **Hear** (`src/sound.ts`, `src/voice.ts`): move sounds are generated in the browser (put files in `src/sounds` to use your own), and the
    browser's own speech reads each review, using a female English voice when there is one.
+7. **Practise** (`src/practice.ts`): replays the position before each mistake, missed chance or
+   blunder. Any move that would be graded Good or better counts as solved.
 
 | Win chance lost | Grade |
 | --- | --- |

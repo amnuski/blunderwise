@@ -9,6 +9,7 @@ export class Engine {
   private onLine: (line: string) => void = () => {}
   private fail: (e: Error) => void = () => {}
   private busy: Promise<unknown>
+  private latest = 0
 
   constructor() {
     this.worker.onmessage = (e) => this.onLine(String(e.data))
@@ -25,9 +26,14 @@ export class Engine {
     })
   }
 
-  /** Runs after any search already in progress has finished or been stopped. */
+  /**
+   * Runs after any search already in progress has finished or been stopped.
+   * If a newer request arrives while this one waits, it is skipped and comes back empty.
+   */
   analyse(startFen: string, moves: string[], depth: number, onUpdate?: (e: Eval) => void): Promise<Eval> {
-    const run = async () => {
+    const id = ++this.latest
+    const run = async (): Promise<Eval> => {
+      if (id !== this.latest) return { depth: 0, lines: [] }
       const chess = new Chess(startFen)
       for (const m of moves) chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] })
       const over = gameOver(chess)

@@ -1,11 +1,12 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { parseInfo } from './engine'
-import { explain, lineSan, lineScore } from './explain'
+import { consequence, explain, lineSan, lineScore } from './explain'
 import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
 import { lichessGameId, parseGame } from './sources'
+import { exercise, judge, practiceMoves, resultText, unaided } from './practice'
 import { cueOf, soundOf } from './sound'
 import { spoken } from './voice'
 import type { Eval, Line } from './types'
@@ -125,6 +126,41 @@ describe('game rating', () => {
   it('gives nothing for very short games', () => {
     expect(gameRating(95, 6, '1500')).toBeNull()
     expect(gameRating(null, 40)).toBeNull()
+  })
+})
+
+describe('practice', () => {
+  const moves = ['f2f3', 'e7e5', 'g2g4', 'd8h4']
+  const evals: Eval[] = [
+    at({ cp: 30, pv: ['e2e4'] }, { cp: 28, pv: ['d2d4'] }),
+    at({ cp: -60, pv: ['e7e5'] }, { cp: -50, pv: ['d7d5'] }),
+    at({ cp: -70, pv: ['e2e4'] }, { cp: -80, pv: ['b1c3'] }),
+    at({ mate: -1, pv: ['d8h4'] }, { cp: -150, pv: ['d7d5'] }),
+    { depth: 0, lines: [], over: 'black' },
+  ]
+  const report = gradeGame({ startFen: START, moves }, evals, {})
+  const before = report.moves[2].move.before
+
+  it('picks the serious mistakes of one side', () => {
+    expect(practiceMoves(report, 'w').map((g) => g.move.san)).toEqual(['g4'])
+    expect(practiceMoves(report, 'b')).toEqual([])
+  })
+  it('accepts any good move and refuses poor ones', () => {
+    expect(judge(play(before, 'e4'), evals[2], at({ cp: -200, pv: ['d8h4'] }))).toEqual({ grade: 'best', solved: true })
+    expect(judge(play(before, 'Nh3'), evals[2], at({ cp: -100, pv: ['d7d5'] }))).toEqual({ grade: 'good', solved: true })
+    expect(judge(play(before, 'h3'), evals[2], at({ cp: -170, pv: ['d7d5'] })).solved).toBe(false)
+    expect(judge(play(before, 'g4'), evals[2], evals[3])).toEqual({ grade: 'blunder', solved: false })
+  })
+  it('explains a wrong try without giving the answer', () => {
+    expect(consequence(play(before, 'g4'), evals[3])).toBe('Allows a forced mate in 1, starting with Qh4#.')
+    expect(consequence(play(before, 'h3'), at({ cp: -170, pv: ['d7d5'] }))).toBeNull()
+  })
+  it('counts only unaided answers', () => {
+    const e = exercise(report.moves[2])
+    expect([resultText(e), unaided(e)]).toEqual(['', false])
+    expect(resultText({ ...e, tries: 2, result: 'solved' })).toBe('Solved in 2 tries')
+    expect(unaided({ ...e, tries: 2, result: 'solved' })).toBe(true)
+    expect(unaided({ ...e, hinted: true, result: 'solved' })).toBe(false)
   })
 })
 

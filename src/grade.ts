@@ -53,6 +53,22 @@ export function replay(startFen: string, uci: string[]): Move[] {
 export const playUci = (chess: Chess, uci: string): Move =>
   chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
 
+/** What a move gave away, from the evaluations before and after it. Chances are the mover's, 0-100. */
+export function moveLoss(move: Move, prev: Eval, next: Eval) {
+  const side = move.color
+  const [top, second] = prev.lines
+  const mates = next.over === (side === 'w' ? 'white' : 'black')
+  const isTop = top?.pv[0] === move.lan || mates
+  const before = forSide(evalChance(prev), side)
+  const after = forSide(evalChance(next), side)
+  const secondChance = second ? forSide(whiteChance(second), side) : before
+  // The top move costs nothing by definition; any gap is just search noise.
+  // For the runner-up we have two readings, and take the kinder one.
+  const loss = isTop ? 0 : Math.max(0, Math.min(before - after,
+    second?.pv[0] === move.lan ? before - secondChance : Infinity))
+  return { mates, isTop, before, after, secondChance, loss }
+}
+
 export function gradeGame(
   game: Pick<Game, 'startFen' | 'moves'>,
   evals: Eval[],
@@ -70,15 +86,7 @@ export function gradeGame(
     const chess = new Chess(move.before)
     const legalCount = chess.moves().length
 
-    const mates = evals[i + 1].over === (side === 'w' ? 'white' : 'black')
-    const isTop = top?.pv[0] === move.lan || mates
-    const before = forSide(evalChance(prevEval), side)
-    const after = forSide(evalChance(evals[i + 1]), side)
-    const secondChance = second ? forSide(whiteChance(second), side) : before
-    // The top move costs nothing by definition; any gap is just search noise.
-    // For the runner-up we have two readings, and take the kinder one.
-    const loss = isTop ? 0 : Math.max(0, Math.min(before - after,
-      second?.pv[0] === move.lan ? before - secondChance : Infinity))
+    const { mates, isTop, before, after, secondChance, loss } = moveLoss(move, prevEval, evals[i + 1])
 
     const name = book[bookKey(move.after)]
     inBook &&= name !== undefined

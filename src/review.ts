@@ -5,14 +5,16 @@ import type { Key } from '@lichess-org/chessground/types'
 import { bookReport } from './book'
 import { chart } from './chart'
 import { h, svg } from './dom'
-import { analyseGame, Engine } from './engine'
-import { explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
+import { analyseGame, Engine, gameOver } from './engine'
+import { consequence, explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
 import { evalChance, playUci, replay, type GradedMove, type Report } from './grade'
 import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, KEY_GRADES } from './grades'
 import { icon } from './home'
+import { PIECE_NAME } from './material'
 import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
-import { CUE_END, cueOf, playMove } from './sound'
+import { exercise, judge, practiceMoves, resultText, unaided, type Exercise } from './practice'
+import { CUE_END, cueOf, playCue, playMove } from './sound'
 import { prefs, saveReview, setPrefs } from './store'
 import type { Eval, Game, Grade, SavedReview, Side } from './types'
 import { hush, isFemale, say, supported, voices } from './voice'
@@ -28,6 +30,20 @@ const DEEP = 18
 /** Moves being explored away from the game, starting after game move `base`. */
 interface Detour { base: number; moves: Move[]; at: number }
 
+/** Practising mistakes: one exercise at a time, starting from the position before the mistake. */
+interface Drill {
+  side: Side
+  items: Exercise[]
+  at: number
+  stage: 'ask' | 'checking' | 'wrong' | 'right' | 'shown' | 'done'
+  /** Whether the hint is showing. */
+  hint?: boolean
+  /** The answer on the board, and what the engine makes of it. */
+  attempt?: Move
+  after?: Eval
+  grade?: Grade
+}
+
 export function reviewView(game: Game, saved?: SavedReview): View {
   const played = replay(game.startFen, game.moves)
   const total = played.length
@@ -35,6 +51,8 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   let report: Report | undefined
   let ply = 0
   let detour: Detour | null = null
+  let drill: Drill | null = null
+  let depthUsed = saved?.depth ?? prefs().depth
   let live: Eval | undefined
   let liveEngine: Engine | undefined
   let liveRun = 0
@@ -89,6 +107,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const lines = h('div', { className: 'lines' })
   const moveList = h('ol', { className: 'moves' })
   const movesPanel = h('div', { className: 'moves-panel', role: 'tabpanel' }, lines, moveList)
+  const drillPanel = h('section', { className: 'drill', 'aria-label': 'Practice' })
 
   // ---- Sound and voice ---------------------------------------------------
   const voicePicker = h('select', {
@@ -107,7 +126,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     return h('label', {}, box, label)
   }
   const audio = h('div', { className: 'audio' },
-    toggle('Move sounds', 'sounds', () => { if (!detour && ply) playCurrent() }),
+    toggle('Move sounds', 'sounds', () => { if (!detour && !drill && ply) playCurrent() }),
     supported && toggle('Read reviews aloud', 'voice', () => { fillVoices(); announce() }),
     supported && voicePicker)
   fillVoices()
@@ -120,6 +139,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   /** Reads out the explanation of the move on the board, without its name and grade. */
   function announce() {
     hush()
+    if (drill) return
     const g = !detour && report?.moves[ply - 1]
     if (!g || !prefs().voice) return
     const cue = prefs().sounds ? cueOf(g.grade) : undefined
@@ -128,16 +148,16 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   const el = h('div', { className: 'review' },
     h('div', { className: 'table' }, topStrip, h('div', { className: 'board-row' }, bar, boardEl), bottomStrip, controls),
-    h('div', { className: 'panel' }, coach, graph.el, tabs, summary, movesPanel, audio))
+    h('div', { className: 'panel' }, coach, graph.el, tabs, summary, movesPanel, drillPanel, audio))
 
   // ---- Position ----------------------------------------------------------
-  const line = (): Move[] => detour ? [...played.slice(0, detour.base), ...detour.moves.slice(0, detour.at)] : played.slice(0, ply)
+  const line = (): Move[] => drill?.attempt ? [...played.slice(0, ply), drill.attempt] : detour ? [...played.slice(0, detour.base), ...detour.moves.slice(0, detour.at)] : played.slice(0, ply)
   const fen = () => line().at(-1)?.after ?? game.startFen
-  const currentEval = () => (detour ? live : evals[ply])
+  const currentEval = () => (drill?.attempt ? drill.after : detour ? live : evals[ply])
 
   function goTo(p: number) {
     if (analysing) return
-    detour = null
+    detour = drill = null
     ply = Math.min(total, Math.max(0, p))
     if (ply > 0) tab = 'moves'
     render()
@@ -168,6 +188,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const isKey = (m: GradedMove) => KEY_GRADES.includes(m.grade) && (!game.me || m.side === game.me || m.grade !== 'great')
 
   function onUserMove(from: Key, to: Key) {
+    if (drill) return attempt(from, to)
     // Pawns reaching the last rank become queens; other promotions are too rare to interrupt for.
     const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion: 'q' })
     if (!detour && played[ply]?.lan === move.lan) return goTo(ply + 1)
@@ -183,6 +204,178 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     const moves = evals[g.ply - 1]!.lines[0].pv.slice(0, 8).map((u) => playUci(chess, u))
     detour = { base: g.ply - 1, moves, at: 1 }
     explore()
+  }
+
+  // ---- Practice ----------------------------------------------------------
+  const who = (side: Side) => (game.me === side ? 'You' : sideName(side))
+
+  function startDrill(side: Side, items: Exercise[]) {
+    bottom = side
+    openExercise({ side, items, at: 0, stage: 'ask' }, 0)
+  }
+  function openExercise(d: Drill, at: number) {
+    hush()
+    detour = null
+    drill = at < d.items.length
+      ? { side: d.side, items: d.items, at, stage: 'ask' }
+      : { side: d.side, items: d.items, at: d.at, stage: 'done' }
+    ply = drill.items[drill.at].g.ply - 1
+    render()
+    focusAction()
+  }
+  /** The next one still to solve, or the results when there are none left. */
+  function nextExercise(d: Drill) {
+    const open = (i: number) => !d.items[i].result && i !== d.at
+    const order = d.items.map((_, i) => (d.at + 1 + i) % d.items.length)
+    openExercise(d, order.find(open) ?? (d.items[d.at].result ? d.items.length : d.at))
+  }
+  function endDrill() {
+    hush()
+    drill = null
+    ply = 0
+    tab = 'summary'
+    render()
+  }
+  function retry(d: Drill) {
+    drill = { side: d.side, items: d.items, at: d.at, stage: 'ask', hint: d.hint }
+    render()
+  }
+  function showHint(d: Drill) {
+    const item = d.items[d.at]
+    // A hint on something already solved doesn't change the result.
+    if (!item.result) item.hinted = true
+    d.hint = true
+    render()
+    speakDrill()
+    focusAction()
+  }
+  function showAnswer(d: Drill) {
+    const item = d.items[d.at]
+    item.result ??= 'shown'
+    drill = { ...d, stage: 'shown', attempt: item.g.better, after: undefined, grade: 'best' }
+    render()
+    if (prefs().sounds) void playMove(item.g.better!, bottom)
+    speakDrill()
+    focusAction()
+  }
+
+  function attempt(from: Key, to: Key) {
+    if (drill?.stage !== 'ask') return
+    const d = drill
+    const item = d.items[d.at]
+    const { better, move: original, ply: number } = item.g
+    // Queen by default, unless the answer itself is a different promotion.
+    const promotion = better!.from === from && better!.to === to ? better!.promotion ?? 'q' : 'q'
+    const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion })
+    const checking: Drill = { ...d, stage: 'checking', attempt: move }
+    drill = checking
+    if (!item.result) item.tries++
+    hush()
+    render()
+    if (prefs().sounds) void playMove(move, bottom)
+
+    const settle = (after: Eval) => {
+      if (drill !== checking || gone) return
+      const { grade, solved } = judge(move, evals[number - 1]!, after)
+      if (solved) item.result ??= 'solved'
+      drill = { ...checking, stage: solved ? 'right' : 'wrong', after, grade }
+      render()
+      if (solved && prefs().sounds) void playCue('great')
+      speakDrill(solved)
+      focusAction()
+    }
+    if (move.lan === original.lan) return settle(evals[number]!)
+    // The review already knows where its own first choice leads.
+    const [top] = evals[number - 1]!.lines
+    if (move.lan === top.pv[0]) {
+      return settle({ depth: depthUsed, lines: [{ ...top, pv: top.pv.slice(1) }], over: gameOver(new Chess(move.after)) })
+    }
+    liveEngine ??= new Engine()
+    liveEngine.stop()
+    liveEngine.analyse(game.startFen, line().map((m) => m.lan), depthUsed).then(settle, (e) => {
+      console.error(e)
+      if (drill !== checking) return
+      retry(checking)
+      coachText.textContent = e.message
+    })
+  }
+
+  function drillText(d: Drill): string {
+    const { g } = d.items[d.at]
+    const label = GRADES[g.grade].label.toLowerCase()
+    const why = `Why ${g.move.san} was a ${label}: ${explain(g, evals[g.ply - 1]!, evals[g.ply]!)}`
+    switch (d.stage) {
+      case 'ask':
+        return d.hint
+          ? `Hint: look at the ${PIECE_NAME[g.better!.piece]} on ${g.better!.from}.`
+          : `${who(d.side)} played ${g.move.san} here, a ${label}. Find something better.`
+      case 'checking':
+        return 'Checking your move…'
+      case 'wrong':
+        if (d.attempt!.lan === g.move.lan) return "That's the move from the game. Look for something else."
+        return `${consequence(d.attempt!, d.after!) ?? (d.after!.over ? 'That ends the game in a draw.' : `It leaves ${sideName(d.side)} ${standing(d.side === 'w' ? evalChance(d.after!) : 100 - evalChance(d.after!))}, and there is better.`)}`
+      case 'right':
+        return `${d.grade === 'best' ? "That's the best move." : `That works well. The engine's favourite is ${g.better!.san}.`} ${why}`
+      case 'shown':
+        return why
+      case 'done': {
+        const solved = d.items.filter(unaided).length
+        if (solved === d.items.length) return solved === 1 ? 'You found the better move yourself.' : `You found all ${solved} better moves yourself.`
+        return `You found ${solved} of ${d.items.length} by yourself. Going over the others again helps them stick.`
+      }
+    }
+  }
+  function speakDrill(cue = false) {
+    if (drill && prefs().voice) say(drillText(drill), prefs().voiceName, cue && prefs().sounds ? CUE_END.great : undefined)
+  }
+  /** Keeps keyboard users in place when the buttons change. */
+  function focusAction() {
+    coachActions.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  }
+
+  function renderDrill(d: Drill) {
+    const { g } = d.items[d.at]
+    const button = (label: string, onclick: () => void, quiet = false) =>
+      h('button', { type: 'button', className: `button${quiet ? ' quiet' : ''}`, onclick }, label)
+    const answer = () => button('Show the answer', () => showAnswer(d), true)
+    const more = d.items.some((e, i) => !e.result && i !== d.at)
+    const next = () => button(more ? 'Next mistake' : 'See how you did', () => nextExercise(d))
+    const title = {
+      ask: 'Find a better move', checking: `Trying ${d.attempt?.san}`, wrong: `${d.attempt?.san}: not this one`,
+      right: `${d.attempt?.san}: well done`, shown: `The answer: ${g.better!.san}`, done: 'Practice finished',
+    }[d.stage]
+
+    bird.mood(d.stage === 'right' || d.stage === 'done' ? 'pleased' : d.stage === 'wrong' ? 'doubtful' : 'calm')
+    look(d.attempt?.to)
+    coachHead.replaceChildren(
+      d.grade ? svg(gradeIcon(d.grade)) : '', h('b', {}, title),
+      d.stage === 'done' ? '' : h('span', { className: 'score' }, `${d.at + 1} of ${d.items.length}`))
+    coachText.textContent = drillText(d)
+    const redo = d.items.filter((e) => !unaided(e))
+    coachActions.replaceChildren(...{
+      ask: () => [
+        d.hint ? answer() : button('Hint', () => showHint(d), true),
+        more ? button('Skip', () => nextExercise(d), true) : '',
+      ],
+      checking: () => [],
+      wrong: () => [button('Try again', () => retry(d)), answer()],
+      right: () => [next()],
+      shown: () => [next()],
+      done: () => [
+        redo.length ? button('Practise the others again', () => startDrill(d.side, redo.map((e) => exercise(e.g)))) : '',
+        button('Back to the review', endDrill, redo.length > 0),
+      ],
+    }[d.stage]())
+
+    drillPanel.replaceChildren(
+      h('h2', {}, game.me === d.side ? 'Your mistakes' : `${sideName(d.side)}'s mistakes`),
+      h('ol', {}, ...d.items.map((e, i) => h('li', {}, h('button', {
+        type: 'button', 'aria-current': d.stage !== 'done' && i === d.at && 'true', disabled: d.stage === 'checking',
+        onclick: () => openExercise(d, i),
+      }, svg(gradeIcon(e.g.grade)),
+        h('b', {}, `${e.g.move.before.split(' ')[5]}${d.side === 'w' ? '.' : '...'} ${e.g.move.san}`),
+        h('span', { className: 'muted' }, resultText(e)))))),
+      d.stage === 'done' ? '' : button('Stop practising', endDrill, true))
   }
 
   /** Evaluates a position outside the game while the user looks at it. */
@@ -209,7 +402,8 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   // ---- Drawing -----------------------------------------------------------
   function render() {
-    if (!detour) { liveRun++; liveEngine?.stop() }
+    if (!detour) liveRun++
+    if (!detour && !drill) liveEngine?.stop()
     renderBoard()
     renderStrips()
     renderEval()
@@ -217,10 +411,13 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     graph.select(detour?.base ?? ply)
     const ready = !!report
     audio.hidden = !ready
-    tabs.hidden = !ready
-    summary.hidden = !ready || tab !== 'summary'
-    movesPanel.hidden = !ready || tab !== 'moves'
-    controls.inert = !ready
+    // The engine's lines and the move list would give the answers away.
+    graph.el.hidden = !!drill
+    drillPanel.hidden = !drill
+    tabs.hidden = !ready || !!drill
+    summary.hidden = tabs.hidden || tab !== 'summary'
+    movesPanel.hidden = tabs.hidden || tab !== 'moves'
+    controls.inert = !ready || !!drill
     tabButtons.forEach((b, i) => b.setAttribute('aria-selected', String(tabNames[i][0] === tab)))
     moveList.querySelector('[aria-current]')?.removeAttribute('aria-current')
     const now = moveList.querySelector<HTMLElement>(`[data-ply="${detour?.base ?? ply}"]`)
@@ -233,21 +430,27 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   function renderBoard() {
     const chess = new Chess(fen())
     const last = line().at(-1)
-    const graded = !detour && ply > 0 ? report?.moves[ply - 1] : undefined
+    const graded = !detour && !drill && ply > 0 ? report?.moves[ply - 1] : undefined
     const dests = new Map<Key, Key[]>()
-    if (report) for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to])
+    if (report && (!drill || drill.stage === 'ask')) for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to])
     const turn = chess.turn() === 'w' ? 'white' : 'black'
     const shapes: DrawShape[] = []
     if (graded) {
       if (graded.better && graded.grade !== 'book' && graded.loss >= 5) shapes.push({ orig: graded.better.from, dest: graded.better.to, brush: 'green' })
-      const onRight = (graded.move.to[0] === 'h') === (bottom === 'w') && 'ah'.includes(graded.move.to[0])
-      shapes.push({ orig: graded.move.to, customSvg: { html: boardBadge(graded.grade, onRight ? 'left' : 'right'), center: 'orig' } })
     }
+    const mark = graded ? { move: graded.move, grade: graded.grade }
+      : drill?.attempt && drill.grade ? { move: drill.attempt, grade: drill.grade } : undefined
+    if (mark) {
+      const onRight = (mark.move.to[0] === 'h') === (bottom === 'w') && 'ah'.includes(mark.move.to[0])
+      shapes.push({ orig: mark.move.to, customSvg: { html: boardBadge(mark.grade, onRight ? 'left' : 'right'), center: 'orig' } })
+    }
+    const clue = drill?.stage === 'ask' && drill.hint ? drill.items[drill.at].g.better!.from : undefined
+    if (clue) shapes.push({ orig: clue, brush: 'yellow' })
     ground.set({
       fen: chess.fen(), orientation: bottom === 'w' ? 'white' : 'black', turnColor: turn,
       check: chess.isCheck(), lastMove: last ? [last.from, last.to] : undefined,
       movable: { color: report ? turn : undefined, dests },
-      highlight: { custom: new Map(graded ? [[graded.move.from, `g-${graded.grade}`], [graded.move.to, `g-${graded.grade}`]] : []) },
+      highlight: { custom: new Map(mark ? [[mark.move.from, `g-${mark.grade}`], [mark.move.to, `g-${mark.grade}`]] : []) },
     })
     ground.setAutoShapes(shapes)
   }
@@ -295,6 +498,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   function renderCoach() {
     if (!report) return
     coachActions.replaceChildren()
+    if (drill) return renderDrill(drill)
     if (detour) {
       const last = detour.moves[detour.at - 1]
       bird.mood('calm')
@@ -350,7 +554,12 @@ export function reviewView(game: Game, saved?: SavedReview): View {
         : h('span', { className: 'muted' }, 0))
     }
     const accuracy = (s: Side) => r.accuracy[s] === null ? '–' : r.accuracy[s]!.toFixed(1)
+    const practice = (['w', 'b'] as const).filter((s) => !game.me || s === game.me)
+      .map((s) => ({ s, list: practiceMoves(r, s) })).filter(({ list }) => list.length)
     summary.replaceChildren(
+      practice.length ? h('div', { className: 'row practise' }, ...practice.map(({ s, list }) =>
+        h('button', { type: 'button', className: 'button', onclick: () => startDrill(s, list.map(exercise)) },
+          `Practise ${game.me ? 'your' : `${sideName(s)}'s`} ${list.length === 1 ? 'mistake' : `${list.length} mistakes`}`))) : '',
       h('table', {},
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, game.meta.white), h('td'), h('th', { scope: 'col' }, game.meta.black))),
         h('tbody', {},
@@ -429,6 +638,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   async function show(r: SavedReview) {
     evals = r.evals
+    depthUsed = r.depth
     const next = await bookReport(r)
     if (gone) return
     report = next
@@ -442,7 +652,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea')) return
-    if (!report) return
+    if (!report || (drill && e.key !== 'f')) return
     const act = { ArrowLeft: back, ArrowRight: forward, ArrowUp: () => goTo(0), ArrowDown: () => goTo(total), f: flip }[e.key]
     if (!act) return
     e.preventDefault()

@@ -114,6 +114,15 @@ async function play(ctx: AudioContext, sound: Sound | Cue, delay: number) {
   source.start(at)
 }
 
+/** A cue without a move, once a practice answer has been judged. */
+export async function playCue(cue: Cue) {
+  try {
+    await play((context ??= new AudioContext()), cue, 0)
+  } catch (e) {
+    console.error(e)
+  }
+}
+
 export async function playMove(move: Move, me: Color, grade?: Grade) {
   try {
     const ctx = (context ??= new AudioContext())
