@@ -9,7 +9,7 @@ import { h, svg } from './dom'
 import { analyseGame, Engine, gameOver } from './engine'
 import { consequence, explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
 import { evalChance, playUci, replay, type GradedMove, type Report } from './grade'
-import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, KEY_GRADES } from './grades'
+import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, type Icon, iconLabel, iconOf, KEY_GRADES } from './grades'
 import { icon } from './home'
 import { PIECE_NAME } from './material'
 import { owl, type Mood } from './owl'
@@ -410,7 +410,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     bird.mood(d.stage === 'right' || d.stage === 'done' ? 'pleased' : d.stage === 'wrong' ? 'doubtful' : 'calm')
     look(d.attempt?.to)
     coachHead.replaceChildren(
-      d.grade ? svg(gradeIcon(d.grade)) : '', h('b', {}, title),
+      d.grade ? svg(gradeIcon(d.attempt ? iconOf(d.grade, d.attempt.san) : d.grade)) : '', h('b', {}, title),
       d.stage === 'done' ? '' : h('span', { className: 'score' }, `${d.at + 1} of ${d.items.length}`))
     coachText.textContent = drillText(d)
     const redo = d.items.filter((e) => !unaided(e))
@@ -503,9 +503,11 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     }
     const mark = graded ? { move: graded.move, grade: graded.grade }
       : drill?.attempt && drill.grade ? { move: drill.attempt, grade: drill.grade } : undefined
-    if (mark) {
-      const onRight = (mark.move.to[0] === 'h') === (bottom === 'w') && 'ah'.includes(mark.move.to[0])
-      shapes.push({ orig: mark.move.to, customSvg: { html: boardBadge(mark.grade, onRight ? 'left' : 'right'), center: 'orig' } })
+    // Checkmate shows on every board, also when the user is trying out moves of their own.
+    const badge: Icon | undefined = mark ? iconOf(mark.grade, mark.move.san) : last && chess.isCheckmate() ? 'checkmate' : undefined
+    if (last && badge) {
+      const atRightEdge = last.to[0] === (bottom === 'w' ? 'h' : 'a')
+      shapes.push({ orig: last.to, customSvg: { html: boardBadge(badge, atRightEdge ? 'left' : 'right'), center: 'orig' } })
     }
     const clue = drill?.stage === 'ask' && drill.hint ? drill.items[drill.at].g.better!.from : undefined
     if (clue) shapes.push({ orig: clue, brush: 'yellow' })
@@ -589,8 +591,9 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     }
     bird.mood(MOOD[g.grade] ?? 'calm')
     look(g.move.to)
-    coachHead.replaceChildren(svg(gradeIcon(g.grade)),
-      h('b', {}, `${g.move.san}: ${GRADES[g.grade].label.toLowerCase()}`),
+    const shown = iconOf(g.grade, g.move.san)
+    coachHead.replaceChildren(svg(gradeIcon(shown)),
+      h('b', {}, `${g.move.san}: ${iconLabel(shown).toLowerCase()}`),
       h('span', { className: 'score' }, scoreText(evals[ply])))
     coachText.textContent = explain(g, evals[ply - 1]!, evals[ply]!)
     if (g.better && g.grade !== 'book' && g.loss >= 2) {
@@ -649,9 +652,10 @@ export function reviewView(game: Game, saved?: SavedReview): View {
       if (m.side === 'w' || !rows.length) {
         rows.push(h('li', {}, h('span', { className: 'no' }, `${no}.`), m.side === 'b' && h('span', { className: 'gap' }, '…')))
       }
+      const shown = iconOf(m.grade, m.move.san)
       rows.at(-1)!.append(h('button', {
-        type: 'button', 'data-ply': m.ply, title: GRADES[m.grade].label, onclick: () => goTo(m.ply),
-      }, svg(gradeIcon(m.grade)), h('span', { className: 'san' }, m.move.san), h('span', { className: 'muted' }, scoreText(evals[m.ply]))))
+        type: 'button', 'data-ply': m.ply, title: iconLabel(shown), onclick: () => goTo(m.ply),
+      }, svg(gradeIcon(shown)), h('span', { className: 'san' }, m.move.san), h('span', { className: 'muted' }, scoreText(evals[m.ply]))))
     }
     moveList.replaceChildren(...rows)
   }

@@ -4,6 +4,7 @@ import { silentDelay } from './autoplay'
 import { parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
 import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
+import { iconOf } from './grades'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
 import { lichessGameId, parseGame } from './sources'
@@ -83,6 +84,14 @@ describe('grading', () => {
     expect(r.moves[0].grade).toBe('book')
     expect(r.moves[1].grade).toBe('best')
     expect(r.opening).toBe('A00 Barnes Opening')
+  })
+})
+
+describe('icons', () => {
+  it('gives checkmate its own icon, but not check or a brilliant mate', () => {
+    expect(iconOf('best', 'Rd8#')).toBe('checkmate')
+    expect(iconOf('best', 'Rd8+')).toBe('best')
+    expect(iconOf('brilliant', 'Qg7#')).toBe('brilliant')
   })
 })
 

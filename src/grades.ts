@@ -34,14 +34,28 @@ export const GRADE_ORDER = Object.keys(GRADES) as Grade[]
 /** Grades worth stopping at when stepping through a review. */
 export const KEY_GRADES: Grade[] = ['brilliant', 'great', 'mistake', 'miss', 'blunder']
 
-const face = (g: Grade) => {
-  const { color, ink, glyph } = GRADES[g]
+/** A mating move has its own icon. It is not a grade, so counts and accuracy ignore it. */
+export type Icon = Grade | 'checkmate'
+const ICONS: Record<Icon, Look> = {
+  ...GRADES,
+  checkmate: {
+    label: 'Checkmate', many: 'Checkmate', color: NAVY, ink: '#F2A541',
+    // A crown, inside an amber ring that keeps it visible on dark backgrounds.
+    glyph: `<circle cx="50" cy="50" r="45.5" fill="none" stroke="currentColor" stroke-width="7"/><path fill="currentColor" d="M22 34l15 13 13-23 13 23 15-13-6 33H28zM28 71h44v8H28z"/>`,
+  },
+}
+export const iconLabel = (i: Icon) => ICONS[i].label
+/** A brilliant mate keeps its rarer icon. */
+export const iconOf = (grade: Grade, san: string): Icon => san.endsWith('#') && grade !== 'brilliant' ? 'checkmate' : grade
+
+const face = (i: Icon) => {
+  const { color, ink, glyph } = ICONS[i]
   return `<circle cx="50" cy="50" r="50" fill="${color}"/><g color="${ink}">${glyph}</g>`
 }
 
-export const gradeIcon = (g: Grade) =>
-  `<svg class="grade-icon" viewBox="0 0 100 100" aria-hidden="true">${face(g)}</svg>`
+export const gradeIcon = (i: Icon) =>
+  `<svg class="grade-icon" viewBox="0 0 100 100" aria-hidden="true">${face(i)}</svg>`
 
 /** Badge pinned to the top-right corner of a board square (100 x 100 units). */
-export const boardBadge = (g: Grade, corner: 'left' | 'right') =>
-  `<g transform="translate(${corner === 'right' ? 72 : -14} -14) scale(.42)"><circle cx="50" cy="54" r="52" fill="#14213D" opacity=".35"/>${face(g)}</g>`
+export const boardBadge = (i: Icon, corner: 'left' | 'right') =>
+  `<g transform="translate(${corner === 'right' ? 72 : -14} -14) scale(.42)"><circle cx="50" cy="54" r="52" fill="#14213D" opacity=".35"/>${face(i)}</g>`
