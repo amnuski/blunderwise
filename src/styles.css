@@ -192,6 +192,8 @@ button { cursor: pointer; }
 .bar.flipped .bar-text.b { inset: auto 0 5px; }
 .controls { display: flex; gap: 4px; align-items: center; padding: 6px 0 0 34px; }
 .controls[inert] { opacity: 0.4; }
+.controls .play { background: var(--accent); color: var(--on-accent); }
+.controls .play:hover { background: var(--accent); filter: brightness(1.08); }
 .key-next { margin: 0 auto 0 12px; }
 
 .panel {
@@ -250,7 +252,8 @@ button { cursor: pointer; }
 .audio { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; margin-top: auto; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 0.875rem; }
 .audio label { display: flex; gap: 7px; align-items: center; min-height: 28px; cursor: pointer; }
 .audio input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.audio select { flex: 1 1 110px; min-width: 0; max-width: 100%; height: 28px; font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; }
+.audio .speed-picker { flex: 0 0 auto; }
+.audio select { flex: 1 1 100px; min-width: 0; max-width: 100%; height: 28px; font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; }
 
 .moves-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .lines { flex: none; padding: 8px 18px; border-bottom: 1px solid var(--line); min-height: 65px; }
@@ -275,7 +278,9 @@ button { cursor: pointer; }
   .moves { max-height: 340px; }
 }
 @media (max-width: 560px) {
-  .logo img { height: 34px; }
+  .logo img { height: 32px; }
+  .site-header nav { gap: 2px; }
+  .header-link { font-size: 0.875rem; white-space: nowrap; }
   .home-owl { width: 72px; }
   .home-intro { gap: 16px; }
   .card { padding: 6px 16px 18px; }
@@ -283,8 +288,8 @@ button { cursor: pointer; }
   .tabs button { padding-inline: 10px; }
   .game-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
   .speed { display: none; }
-  .controls { padding-left: 0; }
-  .key-next { margin-left: 4px; padding: 0 12px; }
+  .controls { padding-left: 0; flex-wrap: wrap; justify-content: space-between; }
+  .key-next { order: 1; flex: 1 0 100%; margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

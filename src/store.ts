@@ -13,6 +13,8 @@ export interface Prefs {
   theme?: 'light' | 'dark'
   sounds: boolean
   voice: boolean
+  /** Speed of the voice and of auto-play. */
+  speed: number
   /** Chosen voice; without one, the best female English voice is used. */
   voiceName?: string
 }
@@ -43,7 +45,7 @@ export function saveReview(review: SavedReview): boolean {
 }
 
 export const prefs = (): Prefs =>
-  ({ tab: 'chesscom', chesscom: '', lichess: '', depth: 15, sounds: true, voice: true, ...read(localStorage, PREFS, {}) })
+  ({ tab: 'chesscom', chesscom: '', lichess: '', depth: 15, sounds: true, voice: true, speed: 1, ...read(localStorage, PREFS, {}) })
 
 export function setPrefs(change: Partial<Prefs>) {
   try {

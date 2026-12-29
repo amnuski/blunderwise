@@ -41,22 +41,49 @@ export const voices = (): SpeechSynthesisVoice[] => supported
 export const isFemale = (v: SpeechSynthesisVoice) => rank(v) < FEMALE.length
 
 let timer: ReturnType<typeof setTimeout> | undefined
+/** Goes up whenever speech is replaced or stopped, so old callbacks know to stay quiet. */
+let turn = 0
+/** Chrome can discard an utterance mid-sentence, and its end event with it, unless something holds on to it. */
+let current: SpeechSynthesisUtterance | undefined
 
 export function hush() {
+  turn++
   clearTimeout(timer)
+  current = undefined
   if (supported) speechSynthesis.cancel()
 }
 
-/** Speaks after a short pause, so stepping quickly through moves stays quiet. */
-export function say(text: string, voiceName?: string, pause = 0.35) {
+interface SayOptions {
+  voiceName?: string
+  rate?: number
+  /** Seconds to wait first, so stepping quickly through moves stays quiet. */
+  pause?: number
+  /** Called once when the reading ends, unless something else replaced it. */
+  onDone?: (spoken: boolean) => void
+}
+
+export function say(text: string, { voiceName, rate = 1, pause = 0.35, onDone }: SayOptions = {}) {
   hush()
-  if (!supported) return
+  if (!supported) return onDone?.(false)
+  const mine = turn
+  const finish = (ok: boolean) => {
+    if (mine !== turn) return
+    turn++
+    current = undefined
+    clearTimeout(timer)
+    onDone?.(ok)
+  }
   timer = setTimeout(() => {
-    const u = new SpeechSynthesisUtterance(spoken(text))
+    const u = (current = new SpeechSynthesisUtterance(spoken(text)))
     const all = voices()
     u.voice = all.find((v) => v.name === voiceName) ?? all[0] ?? null
     u.lang = u.voice?.lang ?? 'en-US'
     u.pitch = 1.05
+    u.rate = rate
+    u.onend = () => current === u && finish(true)
+    u.onerror = () => current === u && finish(false)
     speechSynthesis.speak(u)
+    // Browsers sometimes still never report the end; allow twice the usual time, then move on.
+    timer = setTimeout(() => finish(true), (4000 + u.text.length * 130) / rate)
   }, pause * 1000)
 }

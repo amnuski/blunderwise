@@ -2,6 +2,7 @@ import { Chess, type Move, type Square } from 'chess.js'
 import { Chessground } from '@lichess-org/chessground'
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
+import { BREATH, keepAwake, silentDelay, SPEEDS } from './autoplay'
 import { bookReport } from './book'
 import { chart } from './chart'
 import { h, svg } from './dom'
@@ -52,6 +53,10 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   let ply = 0
   let detour: Detour | null = null
   let drill: Drill | null = null
+  let playing = false
+  let playTimer: ReturnType<typeof setTimeout> | undefined
+  let letSleep: (() => void) | undefined
+  let lastRead = ''
   let depthUsed = saved?.depth ?? prefs().depth
   let live: Eval | undefined
   let liveEngine: Engine | undefined
@@ -70,9 +75,12 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const bottomStrip = h('div', { className: 'strip' })
   const control = (label: string, d: string, onclick: () => void) =>
     h('button', { type: 'button', className: 'icon-button', title: label, 'aria-label': label, onclick }, icon(d))
+  const playButton = control('Play', '', () => (playing ? stopPlaying() : startPlaying()))
+  playButton.classList.add('play')
   const controls = h('div', { className: 'controls' },
     control('First move (Up arrow)', 'M18 6l-6 6 6 6M7 6v12', () => goTo(0)),
     control('Previous move (Left arrow)', 'M15 6l-6 6 6 6', back),
+    playButton,
     control('Next move (Right arrow)', 'M9 6l6 6-6 6', forward),
     control('Last move (Down arrow)', 'M6 6l6 6-6 6M17 6v12', () => goTo(total)),
     h('button', { type: 'button', className: 'button quiet key-next', onclick: nextKey }, 'Next key moment'),
@@ -100,7 +108,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const graph = chart(total, (p) => goTo(p))
   const tabNames = [['summary', 'Summary'], ['moves', 'Moves']] as const
   const tabButtons = tabNames.map(([id, label]) => h('button', {
-    type: 'button', role: 'tab', onclick: () => { tab = id; render() },
+    type: 'button', role: 'tab', onclick: () => { if (id === 'summary') stopPlaying(); tab = id; render() },
   }, label))
   const tabs = h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Review' }, ...tabButtons)
   const summary = h('div', { className: 'summary', role: 'tabpanel' })
@@ -125,10 +133,15 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     const box = h('input', { type: 'checkbox', checked: prefs()[key], onchange: () => { setPrefs({ [key]: box.checked }); onchange() } })
     return h('label', {}, box, label)
   }
+  const speedPicker = h('select', {
+    className: 'speed-picker', 'aria-label': 'Speed', title: 'Speed of the voice and of Play',
+    onchange: () => { setPrefs({ speed: Number(speedPicker.value) }); if (playing) announce() },
+  }, ...SPEEDS.map((s) => h('option', { value: String(s) }, `${s}×`)))
+  speedPicker.value = String(prefs().speed)
   const audio = h('div', { className: 'audio' },
-    toggle('Move sounds', 'sounds', () => { if (!detour && !drill && ply) playCurrent() }),
-    supported && toggle('Read reviews aloud', 'voice', () => { fillVoices(); announce() }),
-    supported && voicePicker)
+    toggle('Sounds', 'sounds', () => { if (!detour && !drill && ply) playCurrent() }),
+    supported && toggle('Voice', 'voice', () => { fillVoices(); announce() }),
+    supported && voicePicker, speedPicker)
   fillVoices()
   if (supported) speechSynthesis.addEventListener('voiceschanged', fillVoices)
 
@@ -139,12 +152,54 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   /** Reads out the explanation of the move on the board, without its name and grade. */
   function announce() {
     hush()
+    clearTimeout(playTimer)
     if (drill) return
     const g = !detour && report?.moves[ply - 1]
-    if (!g || !prefs().voice) return
-    const cue = prefs().sounds ? cueOf(g.grade) : undefined
-    say(explain(g, evals[ply - 1]!, evals[ply]!), prefs().voiceName, cue && CUE_END[cue])
+    if (!g) return
+    const { voice, voiceName, sounds, speed } = prefs()
+    const text = explain(g, evals[ply - 1]!, evals[ply]!)
+    const silent = () => advanceIn(silentDelay(g.grade, text, speed))
+    // Several opening moves in a row share a sentence; hearing it once is enough.
+    const repeated = playing && text === lastRead
+    lastRead = text
+    if (!voice || repeated) return silent()
+    const cue = sounds ? cueOf(g.grade) : undefined
+    say(text, {
+      voiceName, rate: speed, pause: cue && CUE_END[cue],
+      onDone: (spoken) => (spoken ? advanceIn(BREATH / speed) : silent()),
+    })
   }
+
+  // ---- Auto-play ---------------------------------------------------------
+  function advanceIn(ms: number) {
+    if (!playing) return
+    clearTimeout(playTimer)
+    playTimer = setTimeout(() => (ply < total ? goTo(ply + 1, true) : stopPlaying()), ms)
+  }
+  function showPlaying() {
+    const label = playing ? 'Pause (Space)' : 'Play (Space)'
+    playButton.title = label
+    playButton.setAttribute('aria-label', label)
+    playButton.replaceChildren(icon(playing ? 'M9 6v12M15 6v12' : 'M8 5.5l10 6.5-10 6.5z'))
+  }
+  function startPlaying() {
+    if (!report || drill) return
+    playing = true
+    lastRead = ''
+    letSleep = keepAwake()
+    showPlaying()
+    const from = detour?.base ?? ply
+    goTo(from >= total ? 1 : from + 1, true)
+  }
+  function stopPlaying() {
+    if (!playing) return
+    playing = false
+    clearTimeout(playTimer)
+    letSleep?.()
+    hush()
+    showPlaying()
+  }
+  showPlaying()
 
   const el = h('div', { className: 'review' },
     h('div', { className: 'table' }, topStrip, h('div', { className: 'board-row' }, bar, boardEl), bottomStrip, controls),
@@ -155,8 +210,10 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   const fen = () => line().at(-1)?.after ?? game.startFen
   const currentEval = () => (drill?.attempt ? drill.after : detour ? live : evals[ply])
 
-  function goTo(p: number) {
+  /** `auto` is set when auto-play makes the step; any other step pauses it. */
+  function goTo(p: number, auto = false) {
     if (analysing) return
+    if (!auto) stopPlaying()
     detour = drill = null
     ply = Math.min(total, Math.max(0, p))
     if (ply > 0) tab = 'moves'
@@ -214,6 +271,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     openExercise({ side, items, at: 0, stage: 'ask' }, 0)
   }
   function openExercise(d: Drill, at: number) {
+    stopPlaying()
     hush()
     detour = null
     drill = at < d.items.length
@@ -326,7 +384,10 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     }
   }
   function speakDrill(cue = false) {
-    if (drill && prefs().voice) say(drillText(drill), prefs().voiceName, cue && prefs().sounds ? CUE_END.great : undefined)
+    if (drill && prefs().voice) {
+      const { voiceName, speed, sounds } = prefs()
+      say(drillText(drill), { voiceName, rate: speed, pause: cue && sounds ? CUE_END.great : undefined })
+    }
   }
   /** Keeps keyboard users in place when the buttons change. */
   function focusAction() {
@@ -380,6 +441,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   /** Evaluates a position outside the game while the user looks at it. */
   function explore() {
+    stopPlaying()
     tab = 'moves'
     hush()
     playCurrent()
@@ -521,6 +583,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
         ? `${keys} key ${keys === 1 ? 'moment' : 'moments'} to look at. You can also move the pieces to try your own ideas.`
         : 'No big swings in this one. You can also move the pieces to try your own ideas.')
       if (keys) coachActions.append(h('button', { type: 'button', className: 'button', onclick: nextKey }, 'Go to the first one'))
+      coachActions.append(h('button', { type: 'button', className: 'button quiet', onclick: startPlaying }, 'Play the game'))
       return
     }
     bird.mood(MOOD[g.grade] ?? 'calm')
@@ -594,6 +657,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   // ---- Analysis ----------------------------------------------------------
   async function analyse(depth: number) {
+    stopPlaying()
     analysing = new AbortController()
     const { signal } = analysing
     hush()
@@ -651,9 +715,11 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   }
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea')) return
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return
     if (!report || (drill && e.key !== 'f')) return
-    const act = { ArrowLeft: back, ArrowRight: forward, ArrowUp: () => goTo(0), ArrowDown: () => goTo(total), f: flip }[e.key]
+    // On a focused button or link, Space already means "press this".
+    if (e.key === ' ' && (e.target as HTMLElement).closest('button, a')) return
+    const act = { ArrowLeft: back, ArrowRight: forward, ArrowUp: () => goTo(0), ArrowDown: () => goTo(total), f: flip, ' ': () => (playing ? stopPlaying() : startPlaying()) }[e.key]
     if (!act) return
     e.preventDefault()
     act()
@@ -671,6 +737,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     title: `${game.meta.white} vs ${game.meta.black} | Blunderwise`,
     destroy() {
       gone = true
+      stopPlaying()
       hush()
       if (supported) speechSynthesis.removeEventListener('voiceschanged', fillVoices)
       analysing?.abort()

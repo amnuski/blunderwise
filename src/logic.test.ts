@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
+import { silentDelay } from './autoplay'
 import { parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
 import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
@@ -126,6 +127,16 @@ describe('game rating', () => {
   it('gives nothing for very short games', () => {
     expect(gameRating(95, 6, '1500')).toBeNull()
     expect(gameRating(null, 40)).toBeNull()
+  })
+})
+
+describe('auto-play', () => {
+  it('lingers on moves worth reading about, within limits', () => {
+    expect(silentDelay('book', 'x'.repeat(200), 1)).toBe(1500)
+    expect(silentDelay('blunder', 'x'.repeat(80), 1)).toBe(5200)
+    expect(silentDelay('blunder', 'Checkmate.', 1)).toBe(3000)
+    expect(silentDelay('mistake', 'x'.repeat(900), 1)).toBe(8000)
+    expect(silentDelay('blunder', 'x'.repeat(80), 2)).toBe(2600)
   })
 })
 
