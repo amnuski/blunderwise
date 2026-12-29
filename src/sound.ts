@@ -76,17 +76,17 @@ export function schedule(ctx: BaseAudioContext, sound: Sound | Cue, at = ctx.cur
       note(ctx, at, 0.05, 588, 0.2, 'triangle', 524)
       note(ctx, at + 0.2, 0.2, 220, 0.5, 'triangle', 139)
       return note(ctx, at + 0.2, 0.06, 440, 0.4, 'triangle', 278)
-    case 'move': return tap(ctx, at, 0.4, 420)
-    case 'opponent': return tap(ctx, at, 0.4, 340)
+    case 'move': return tap(ctx, at, 0.9, 200)
+    case 'opponent': return tap(ctx, at, 0.9, 200)
     case 'capture': // the pieces click together, then the new one lands
       tap(ctx, at, 0.35, 760, 1.6)
       return tap(ctx, at + 0.03, 0.45, 390, 1.3)
     case 'castle':
-      tap(ctx, at, 0.4, 420)
+      tap(ctx, at, 0.9, 200)
       return tap(ctx, at + 0.11, 0.4, 360)
     case 'check':
-      tap(ctx, at, 0.4, 420)
-      return tap(ctx, at + 0.06, 0.35, 900, 1.4)
+      tap(ctx, at, 0.9, 420)
+      return tap(ctx, at + 0.06, 0.35, 300, 1.0)
     case 'promote':
       return [420, 560, 750].forEach((p, i) => tap(ctx, at + i * 0.07, 0.35, p))
     case 'end':
