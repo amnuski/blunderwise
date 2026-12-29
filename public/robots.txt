@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://blunderwise.vercel.app/sitemap.xml
