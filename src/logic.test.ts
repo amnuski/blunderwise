@@ -6,7 +6,7 @@ import { bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
 import { lichessGameId, parseGame } from './sources'
-import { soundOf } from './sound'
+import { cueOf, soundOf } from './sound'
 import { spoken } from './voice'
 import type { Eval, Line } from './types'
 
@@ -91,6 +91,10 @@ describe('sound and voice', () => {
     expect(soundOf(play('4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1', 'Qxd5'), 'w')).toBe('capture')
     expect(soundOf(play('4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'O-O'), 'w')).toBe('castle')
     expect(soundOf(play('4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1', 'Qe2+'), 'w')).toBe('check')
+  })
+  it('gives only brilliant, great and blunder moves their own cue', () => {
+    expect((['brilliant', 'great', 'blunder'] as const).map(cueOf)).toEqual(['brilliant', 'great', 'blunder'])
+    expect((['best', 'book', 'mistake', 'miss', undefined] as const).map(cueOf)).toEqual(Array(5).fill(undefined))
   })
   it('reads notation as words', () => {
     expect(spoken('Nxb5+. Great move.')).toBe('knight takes B5 check. Great move.')

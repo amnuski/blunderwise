@@ -12,7 +12,7 @@ import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, KEY_GRADES } from './grades
 import { icon } from './home'
 import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
-import { playMove } from './sound'
+import { CUE_END, cueOf, playMove } from './sound'
 import { prefs, saveReview, setPrefs } from './store'
 import type { Eval, Game, Grade, SavedReview, Side } from './types'
 import { hush, isFemale, say, supported, voices } from './voice'
@@ -115,14 +115,15 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   function playCurrent() {
     const last = line().at(-1)
-    if (last && prefs().sounds) void playMove(last, bottom)
+    if (last && prefs().sounds) void playMove(last, bottom, detour ? undefined : report?.moves[ply - 1]?.grade)
   }
   /** Reads out the explanation of the move on the board, without its name and grade. */
   function announce() {
     hush()
     const g = !detour && report?.moves[ply - 1]
     if (!g || !prefs().voice) return
-    say(explain(g, evals[ply - 1]!, evals[ply]!), prefs().voiceName)
+    const cue = prefs().sounds ? cueOf(g.grade) : undefined
+    say(explain(g, evals[ply - 1]!, evals[ply]!), prefs().voiceName, cue && CUE_END[cue])
   }
 
   const el = h('div', { className: 'review' },

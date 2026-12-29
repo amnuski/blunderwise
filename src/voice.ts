@@ -48,7 +48,7 @@ export function hush() {
 }
 
 /** Speaks after a short pause, so stepping quickly through moves stays quiet. */
-export function say(text: string, voiceName?: string) {
+export function say(text: string, voiceName?: string, pause = 0.35) {
   hush()
   if (!supported) return
   timer = setTimeout(() => {
@@ -58,5 +58,5 @@ export function say(text: string, voiceName?: string) {
     u.lang = u.voice?.lang ?? 'en-US'
     u.pitch = 1.05
     speechSynthesis.speak(u)
-  }, 350)
+  }, pause * 1000)
 }

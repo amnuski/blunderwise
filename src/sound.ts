@@ -1,6 +1,15 @@
 import type { Move, Color } from 'chess.js'
+import type { Grade } from './types'
 
 export type Sound = 'move' | 'opponent' | 'capture' | 'castle' | 'check' | 'promote' | 'end'
+/** Grades that get their own sound after the move. */
+export type Cue = 'brilliant' | 'great' | 'blunder'
+
+export const cueOf = (grade?: Grade): Cue | undefined =>
+  grade === 'brilliant' || grade === 'great' || grade === 'blunder' ? grade : undefined
+/** When a cue starts, and when it has faded enough to talk over, in seconds after the move. */
+const CUE_START = 0.12
+export const CUE_END: Record<Cue, number> = { brilliant: 1, great: 0.75, blunder: 0.8 }
 
 /** `me` is the side at the bottom of the board; the other side's moves sound a little lower. */
 export function soundOf(move: Move, me: Color): Sound {
@@ -33,8 +42,40 @@ function tap(ctx: BaseAudioContext, at: number, level: number, pitch: number, br
   }
 }
 
-export function schedule(ctx: BaseAudioContext, sound: Sound, at = ctx.currentTime) {
+/** One note that starts at once and rings out; `to` makes it slide. */
+function note(ctx: BaseAudioContext, at: number, level: number, pitch: number, seconds: number, type: OscillatorType = 'sine', to = pitch) {
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  osc.type = type
+  osc.frequency.setValueAtTime(pitch, at)
+  osc.frequency.exponentialRampToValueAtTime(to, at + seconds)
+  gain.gain.setValueAtTime(0, at)
+  gain.gain.linearRampToValueAtTime(level, at + 0.008)
+  gain.gain.exponentialRampToValueAtTime(0.0005, at + seconds)
+  osc.connect(gain).connect(ctx.destination)
+  osc.start(at)
+  osc.stop(at + seconds + 0.01)
+}
+
+export function schedule(ctx: BaseAudioContext, sound: Sound | Cue, at = ctx.currentTime) {
   switch (sound) {
+    case 'brilliant': // a quick run up a major chord, with a sparkle on top
+      ;[1047, 1319, 1568, 2093].forEach((p, i) => {
+        note(ctx, at + i * 0.075, 0.14, p, 0.5)
+        note(ctx, at + i * 0.075, 0.035, p * 2.01, 0.3)
+      })
+      return note(ctx, at + 0.34, 0.05, 3136, 0.55)
+    case 'great': // two clear bells, a fourth apart
+      ;[784, 1047].forEach((p, i) => {
+        note(ctx, at + i * 0.12, 0.17, p, 0.45)
+        note(ctx, at + i * 0.12, 0.05, p * 2.76, 0.18)
+      })
+      return
+    case 'blunder': // two sinking notes, the second lower and longer
+      note(ctx, at, 0.17, 294, 0.24, 'triangle', 262)
+      note(ctx, at, 0.05, 588, 0.2, 'triangle', 524)
+      note(ctx, at + 0.2, 0.2, 220, 0.5, 'triangle', 139)
+      return note(ctx, at + 0.2, 0.06, 440, 0.4, 'triangle', 278)
     case 'move': return tap(ctx, at, 0.4, 420)
     case 'opponent': return tap(ctx, at, 0.4, 340)
     case 'capture': // the pieces click together, then the new one lands
@@ -60,20 +101,25 @@ const decoded = new Map<string, Promise<AudioBuffer>>()
 
 let context: AudioContext | undefined
 
-export async function playMove(move: Move, me: Color) {
+async function play(ctx: AudioContext, sound: Sound | Cue, delay: number) {
+  const at = ctx.currentTime + delay
+  const url = custom.get(sound)
+  if (!url) return schedule(ctx, sound, at)
+  if (!decoded.has(sound)) {
+    decoded.set(sound, fetch(url).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)))
+  }
+  const source = ctx.createBufferSource()
+  source.buffer = await decoded.get(sound)!
+  source.connect(ctx.destination)
+  source.start(at)
+}
+
+export async function playMove(move: Move, me: Color, grade?: Grade) {
   try {
     const ctx = (context ??= new AudioContext())
     if (ctx.state === 'suspended') void ctx.resume()
-    const sound = soundOf(move, me)
-    const url = custom.get(sound)
-    if (!url) return schedule(ctx, sound)
-    if (!decoded.has(sound)) {
-      decoded.set(sound, fetch(url).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)))
-    }
-    const source = ctx.createBufferSource()
-    source.buffer = await decoded.get(sound)!
-    source.connect(ctx.destination)
-    source.start()
+    const cue = cueOf(grade)
+    await Promise.all([play(ctx, soundOf(move, me), 0), cue && play(ctx, cue, CUE_START)])
   } catch (e) {
     console.error(e) // no audio device or an unreadable file: the review still works
   }
