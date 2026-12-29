@@ -36,6 +36,19 @@ function bestExchange(chess: Chess): number {
   return Math.max(0, ...[...targets].map((sq) => exchange(chess, sq)))
 }
 
+/** The most the side to move could win at once, with mate counting as everything. */
+function pressure(chess: Chess): number {
+  return chess.moves().some((san) => san.endsWith('#')) ? Infinity : bestExchange(chess)
+}
+
+/** Does this move threaten something new: mate, or winning at least a piece for a pawn? */
+export function threatens(move: Move): boolean {
+  if (/[+#]$/.test(move.san)) return false // a check has to be answered anyway
+  const [board, , castling] = move.after.split(' ')
+  const again = pressure(new Chess(`${board} ${move.color} ${castling} - 0 1`))
+  return again >= 2 && again - pressure(new Chess(move.before)) >= 2
+}
+
 export interface Offer { piece: PieceSymbol; square: Square }
 
 /**

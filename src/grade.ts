@@ -1,5 +1,5 @@
 import { Chess, type Move } from 'chess.js'
-import { captureGain, sacrifice, type Offer } from './material'
+import { captureGain, sacrifice, threatens, type Offer } from './material'
 import type { Eval, Game, Grade, Line, Side } from './types'
 
 export interface GradedMove {
@@ -113,6 +113,18 @@ export function gradeGame(
       !(last?.captured && last.to === move.to) && // a plain recapture
       captureGain(move) <= 0 // simply taking something that hangs
 
+    // Costs a little, but sets a threat or a sacrifice that only one, not obvious, reply answers.
+    const isTricky = () => {
+      if (loss < 2 || loss >= 10) return false
+      const [answer, other] = evals[i + 1].lines
+      if (!answer?.pv[0] || !other || Math.abs(whiteChance(answer) - whiteChance(other)) < 10) return false
+      const reply = playUci(new Chess(move.after), answer.pv[0])
+      if (reply.to === move.to || captureGain(reply) > 0) return false // simply taking something
+      const offer = sacrifice(move)
+      if (offer) g.offer = offer
+      return !!offer || threatens(move)
+    }
+
     const rivalError = moves[i - 1]
     const isMiss = () =>
       loss >= 10 && !!rivalError && rivalError.loss >= 10 &&
@@ -124,6 +136,7 @@ export function gradeGame(
     else if (isGreat()) g.grade = 'great'
     else if (isTop) g.grade = 'best'
     else if (loss < 2) g.grade = 'excellent'
+    else if (isTricky()) g.grade = 'tricky'
     else if (loss < 5) g.grade = 'good'
     else if (loss < 10) g.grade = 'inaccuracy'
     else if (isMiss()) g.grade = 'miss'

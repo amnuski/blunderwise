@@ -77,6 +77,8 @@ export function explain(g: GradedMove, prev: Eval, next: Eval): string {
       return `Offers the ${PIECE_NAME[g.offer!.piece]} on ${g.offer!.square}, and the engine agrees it works.`
     case 'great':
       return `The one move that does the job. The next best, ${g.secondSan}, leaves ${sideName(g.side)} ${standing(g.side === 'w' ? whiteChance(prev.lines[1]) : 100 - whiteChance(prev.lines[1]))}.`
+    case 'tricky':
+      return `${g.offer ? `Offers the ${PIECE_NAME[g.offer.piece]} on ${g.offer.square}` : 'Makes a threat'}, and only ${bestReply(g.move, next)?.san} answers it well. ${g.better?.san} was more precise.`
     case 'best':
       return `The engine's first choice. ${sideName(g.side)} is ${standing(g.after)}.`
     case 'excellent':

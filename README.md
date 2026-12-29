@@ -36,8 +36,9 @@ None is ever deleted automatically: when space runs out, the site asks what to d
 | 10–20% | Mistake |
 | 20% or more | Blunder |
 
-Brilliant is a sound sacrifice, Great is the only good move, and Missed chance is
-failing to punish the opponent's error. Accuracy uses Lichess's published formula.
+Brilliant is a sound sacrifice, Great is the only good move, and Miss is failing to punish
+the opponent's error. Tricky is a Good move or an Inaccuracy that makes a threat or offers a
+piece, when only one reply answers it well and that reply isn't simply taking something. Accuracy uses Lichess's published formula.
 Chess.com's own formulas are private, so expect similar numbers, not identical ones.
 
 **Game rating** (`src/rating.ts`) estimates how strongly someone played in one game. It is

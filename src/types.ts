@@ -47,5 +47,5 @@ export interface SavedReview extends Game {
 }
 
 export type Grade =
-  | 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'forced'
+  | 'brilliant' | 'great' | 'tricky' | 'best' | 'excellent' | 'good' | 'book' | 'forced'
   | 'inaccuracy' | 'mistake' | 'miss' | 'blunder'

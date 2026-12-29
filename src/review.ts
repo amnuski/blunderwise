@@ -22,7 +22,7 @@ import { hush, isFemale, say, supported, voices } from './voice'
 import type { View } from './main'
 
 const MOOD: Partial<Record<Grade, Mood>> = {
-  brilliant: 'pleased', great: 'pleased', best: 'pleased',
+  brilliant: 'pleased', great: 'pleased', tricky: 'pleased', best: 'pleased',
   inaccuracy: 'doubtful', mistake: 'doubtful', miss: 'doubtful', blunder: 'alarmed',
 }
 const LIVE_DEPTH = 18
@@ -243,7 +243,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   }
   const ratingOf = (r: Report, s: Side) =>
     gameRating(r.accuracy[s], r.moves.filter((m) => m.side === s).length, s === 'w' ? game.meta.whiteElo : game.meta.blackElo)
-  const isKey = (m: GradedMove) => KEY_GRADES.includes(m.grade) && (!game.me || m.side === game.me || m.grade !== 'great')
+  const isKey = (m: GradedMove) => KEY_GRADES.includes(m.grade) && (!game.me || m.side === game.me || (m.grade !== 'great' && m.grade !== 'tricky'))
 
   function onUserMove(from: Key, to: Key) {
     if (drill) return attempt(from, to)

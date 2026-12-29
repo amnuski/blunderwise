@@ -193,6 +193,7 @@ button { cursor: pointer; }
 .board cg-board square.check { background: radial-gradient(rgb(197 50 44 / 0.95) 10%, rgb(197 50 44 / 0) 75%); }
 .board square.g-brilliant { background: rgb(14 140 136 / 0.6) !important; }
 .board square.g-great { background: rgb(63 116 201 / 0.6) !important; }
+.board square.g-tricky { background: rgb(134 87 184 / 0.6) !important; }
 .board square.g-best, .board square.g-excellent, .board square.g-good { background: rgb(106 163 72 / 0.6) !important; }
 .board square.g-book { background: rgb(176 137 96 / 0.7) !important; }
 .board square.g-inaccuracy { background: rgb(242 181 65 / 0.65) !important; }

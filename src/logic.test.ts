@@ -87,6 +87,31 @@ describe('grading', () => {
   })
 })
 
+describe('tricky moves', () => {
+  // Grades one move that costs about 4%, answered best by `reply`, with a runner-up worth `other`.
+  const grade = (fen: string, uci: string, reply: string, other: number, cost = 45) => {
+    const evals = [
+      at({ cp: 40, pv: ['a2a3'] }, { cp: 30, pv: ['h2h3'] }),
+      at({ cp: 40 - cost, pv: [reply] }, { cp: other, pv: ['a7a6'] }),
+    ]
+    const [g] = gradeGame({ startFen: fen, moves: [uci] }, evals, {}).moves
+    return { grade: g.grade, text: explain(g, evals[0], evals[1]) }
+  }
+  const mate = 'r1bqkbnr/pppp1ppp/2n5/8/2B1P3/2p2N2/PP3PPP/RNBQK2R w KQkq - 0 6' // Qd5 threatens Qxf7#
+  const liver = 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6' // Nxf7 offers the knight
+
+  it('rewards a threat or a sacrifice that only one reply answers', () => {
+    expect(grade(mate, 'd1d5', 'g8h6', 300)).toEqual({ grade: 'tricky', text: 'Makes a threat, and only Nh6 answers it well. a3 was more precise.' })
+    expect(grade(liver, 'g5f7', 'd8f6', 300)).toEqual({ grade: 'tricky', text: 'Offers the knight on f7, and only Qf6 answers it well. a3 was more precise.' })
+  })
+  it('needs a real problem for the opponent', () => {
+    expect(grade(mate, 'd1d5', 'g8h6', 10).grade).toBe('good') // other replies are fine too
+    expect(grade(liver, 'g5f7', 'e8f7', 300).grade).toBe('good') // taking the piece is the answer
+    expect(grade(mate, 'b1a3', 'g8h6', 300).grade).toBe('good') // no threat
+    expect(grade(mate, 'd1d5', 'g8h6', 500, 250).grade).toBe('blunder') // costs too much
+  })
+})
+
 describe('icons', () => {
   it('gives checkmate its own icon, but not check or a brilliant mate', () => {
     expect(iconOf('best', 'Rd8#')).toBe('checkmate')
