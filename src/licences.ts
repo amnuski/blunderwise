@@ -4,6 +4,8 @@ import type { View } from './main'
 /** The GPL asks that people who use the site can find its source. */
 const SOURCE = 'https://github.com/amnuski/blunderwise'
 
+export const COPYRIGHT = '© 2026 amnuski'
+
 interface Credit { name: string; use: string; licence: string; text?: string; source: string }
 
 const CREDITS: Credit[] = [
@@ -39,9 +41,10 @@ const link = (href: string, text: string, label?: string) =>
 export function licencesView(): View {
   const el = h('article', { className: 'licences' },
     h('h1', {}, 'Licences'),
-    h('p', {}, 'Blunderwise is free software under the ', link('engine/LICENSE.txt', 'GNU General Public License'),
+    h('p', {}, `Blunderwise is ${COPYRIGHT}. It is free software under the `, link('engine/LICENSE.txt', 'GNU General Public License'),
       ', version 3 or later. It comes with no warranty. You can get its ', link(SOURCE, 'source code on GitHub'), '.'),
     h('h2', {}, 'Made with'),
+    h('p', { className: 'muted' }, 'These parts belong to their own makers.'),
     h('ul', {}, ...CREDITS.map((c) => h('li', {},
       h('div', {}, h('b', {}, c.name), h('span', { className: 'muted' }, c.use)),
       h('div', {},

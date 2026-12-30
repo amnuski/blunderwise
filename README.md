@@ -74,5 +74,8 @@ dashboard. It uses no cookies and is not loaded by `npm run dev`.
 
 ## Licence
 
+Copyright © 2026 amnuski. Stockfish, Chessground and the other parts listed on the site's Licences
+page belong to their own makers.
+
 GPL-3.0-or-later, because Stockfish and the Chessground board are GPL. If you publish
 the site, publish its source too. Opening names: lichess-org/chess-openings (CC0).

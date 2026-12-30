@@ -145,6 +145,7 @@ button { cursor: pointer; }
 .licences { max-width: 720px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px; }
 .licences h1 { margin-bottom: 14px; }
 .licences h2 { margin: 32px 0 6px; }
+.licences h2 + p { margin-bottom: 12px; }
 .licences ul { margin-bottom: 28px; }
 .licences li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-top: 1px solid var(--line); }
 .licences li > :first-child { display: grid; flex: 1 1 260px; }

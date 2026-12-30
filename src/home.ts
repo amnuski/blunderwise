@@ -1,4 +1,5 @@
 import { h, svg } from './dom'
+import { COPYRIGHT } from './licences'
 import { owl } from './owl'
 import {
   chessComGames, gameUrl, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
@@ -178,7 +179,7 @@ export function homeView(notice?: string): View {
         h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
         h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
     recent,
-    h('footer', { className: 'home-footer' }, h('a', { href: '#/licences' }, 'Licences')))
+    h('footer', { className: 'home-footer muted' }, `${COPYRIGHT}. Free software under the GPL. `, h('a', { href: '#/licences' }, 'Licences')))
   pick(prefs().tab)
   return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; removeEventListener('pointermove', track) } }
 }
