@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { silentDelay } from './autoplay'
-import { parseInfo } from './engine'
+import { engineCount, goCommand, parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
 import { accuracyOf, bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { iconOf } from './grades'
@@ -232,5 +232,15 @@ describe('import', () => {
     expect(lichessGameId('https://lichess.org/q7ZvsdUF/black#12')).toBe('q7ZvsdUF')
     expect(lichessGameId('https://lichess.org/q7ZvsdUFabcd')).toBe('q7ZvsdUF')
     expect(lichessGameId('thibault')).toBeUndefined()
+  })
+})
+
+describe('speed', () => {
+  it('limits runaway positions, with more room at deeper levels', () => {
+    expect([13, 15, 18].map(goCommand)).toEqual(['go depth 13 nodes 444444', 'go depth 15 nodes 1000000', 'go depth 18 nodes 3375000'])
+  })
+  it('uses one engine per real core, never none and never more than there are positions', () => {
+    expect([1, 2, 8, 12, 32].map((threads) => engineCount(threads, 80))).toEqual([1, 1, 4, 6, 6])
+    expect(engineCount(8, 2)).toBe(2)
   })
 })

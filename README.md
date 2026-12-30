@@ -13,7 +13,8 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
 
 1. **Import** (`src/sources.ts`): games come from Chess.com, Lichess or a pasted PGN. Games you
    have already reviewed get a tick and your accuracy.
-2. **Analyse** (`src/engine.ts`): up to four engines share the positions, two best lines each.
+2. **Analyse** (`src/engine.ts`): up to six engines (one per real core) share the positions, two best lines each. Browsers keep the engine file for a month,
+   so give a new engine version a new file name.
 3. **Grade** (`src/grade.ts`): scores become win chances, and the chance a move gives
    away sets its grade. Sacrifices are detected in `src/material.ts`.
 4. **Explain** (`src/explain.ts`): turns the numbers into a sentence.

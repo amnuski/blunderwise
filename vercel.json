@@ -4,5 +4,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "regions": ["sin1"],
+  "headers": [{ "source": "/engine/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }] }],
   "rewrites": [{ "source": "/api/chesscom/:path*", "destination": "/api/chesscom?path=:path*" }]
 }

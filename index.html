@@ -7,6 +7,9 @@
     <meta name="description" content="Free, unlimited chess game review that runs in your browser." />
     <meta name="theme-color" content="#14213D" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <!-- Fetched quietly while a game is being chosen, so the review can start at once. -->
+    <link rel="prefetch" href="engine/stockfish-19-lite-single.js" />
+    <link rel="prefetch" href="engine/stockfish-19-lite-single.wasm" />
   </head>
   <body>
     <div id="app"></div>

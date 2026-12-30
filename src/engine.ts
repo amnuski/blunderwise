@@ -3,6 +3,17 @@ import type { Eval, Game, Line } from './types'
 
 const ENGINE_URL = 'engine/stockfish-19-lite-single.js'
 
+/**
+ * How far to look. The odd position explodes and takes forty times longer than the rest without
+ * changing its verdict, so there is also a limit on work, at least double what most positions need.
+ * It counts positions searched, not seconds, so a slow phone reaches the same grades as a fast PC.
+ */
+export const goCommand = (depth: number) => `go depth ${depth} nodes ${Math.round(1e6 * 1.5 ** (depth - 15))}`
+
+/** One engine per real core, about half of what browsers report. More only compete with each other. */
+export const engineCount = (threads: number, positions: number) =>
+  Math.min(6, positions, Math.max(1, Math.floor(threads / 2)))
+
 /** One Stockfish instance in a web worker, speaking UCI. */
 export class Engine {
   private worker = new Worker(new URL(ENGINE_URL, document.baseURI))
@@ -44,7 +55,7 @@ export class Engine {
       let reached = 0
       const position = `position fen ${startFen}${moves.length ? ` moves ${moves.join(' ')}` : ''}`
       // A clean slate per position makes reviews repeatable: same game, same grades.
-      await this.request(['ucinewgame', position, `go depth ${depth}`], (text) => {
+      await this.request(['ucinewgame', position, goCommand(depth)], (text) => {
         const info = parseInfo(text, sign)
         if (info) {
           lines[info.rank] = info.line
@@ -90,8 +101,7 @@ export async function analyseGame(
 ): Promise<Eval[]> {
   const total = game.moves.length + 1
   const evals: (Eval | undefined)[] = new Array(total).fill(undefined)
-  // Half the logical cores keeps the computer responsive; each engine needs its own memory.
-  const count = Math.min(4, total, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)))
+  const count = engineCount(navigator.hardwareConcurrency || 2, total)
   const engines = Array.from({ length: count }, () => new Engine())
   const quit = () => engines.forEach((e) => e.quit())
   const aborted = new Promise<never>((_, reject) =>
