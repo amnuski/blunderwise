@@ -151,8 +151,10 @@ export function gradeGame(
 }
 
 /** Accuracy alone. Grading a whole game takes up to a second, too long for a list of games. */
-export const accuracyOf = (game: Pick<Game, 'startFen' | 'moves'>, evals: Eval[]): Report['accuracy'] =>
-  gameAccuracy(replay(game.startFen, game.moves).map((move, i) => (
+export const accuracyOf = (
+  game: Pick<Game, 'startFen' | 'moves'>, evals: Eval[], played = replay(game.startFen, game.moves),
+): Report['accuracy'] =>
+  gameAccuracy(played.map((move, i) => (
     { side: move.color, loss: moveLoss(move, evals[i], evals[i + 1]).loss })), evals)
 
 export const moveAccuracy = (loss: number) =>

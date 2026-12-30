@@ -26,6 +26,8 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
    blunder. Any move that would be graded Good or better counts as solved.
 8. **Time** (`src/time.ts`, `src/timechart.ts`): works out the time spent on each move from the clocks in the
    PGN, and marks mistakes that were rushed or made with little time left. Daily games are left out.
+9. **Progress** (`src/progress.ts`, `src/progressview.ts`): accuracy, game rating, mistakes, openings and time use
+   over all saved reviews. Games where you made fewer than 10 moves are left out.
 8. **Play** (`src/autoplay.ts`): steps through the game, waiting for each reading to finish. Space
    plays and pauses.
 

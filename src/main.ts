@@ -8,6 +8,7 @@ import { inject } from '@vercel/analytics'
 import { h, svg } from './dom'
 import { homeView } from './home'
 import { licencesView } from './licences'
+import { progressView } from './progressview'
 import { reviewView } from './review'
 import { findReview, pending, prefs, setPrefs } from './store'
 
@@ -30,11 +31,12 @@ const themeButton = h('button', {
 }, svg('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'))
 
 const newReview = h('a', { href: '#/', className: 'header-link' }, 'Review another game')
+const progressLink = h('a', { href: '#/progress', className: 'header-link progress-link' }, 'Progress')
 const main = h('main')
 document.getElementById('app')!.append(
   h('header', { className: 'site-header' },
     h('a', { href: '#/', className: 'logo' }, h('img', { src: 'logo-for-dark.svg', alt: 'Blunderwise', width: 188, height: 52 })),
-    h('nav', {}, newReview, themeButton)),
+    h('nav', {}, progressLink, newReview, themeButton)),
   main,
 )
 
@@ -43,10 +45,13 @@ function route() {
   view?.destroy?.()
   const id = /^#\/review\/(\w+)$/.exec(location.hash)?.[1]
   const game = id ? pending(id) ?? findReview(id) : null
-  view = location.hash === '#/licences' ? licencesView() : game
+  view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView() : game
     ? reviewView(game, findReview(game.id))
     : homeView(id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
-  newReview.hidden = !game
+  const onProgress = location.hash === '#/progress'
+  newReview.hidden = !game && !onProgress
+  newReview.textContent = game ? 'Review another game' : 'Review a game'
+  progressLink.hidden = onProgress
   document.title = view.title
   main.replaceChildren(view.el)
   scrollTo(0, 0)
