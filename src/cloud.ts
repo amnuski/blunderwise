@@ -1,5 +1,8 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth'
+import {
+  browserLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth,
+  signInWithPopup, signOut,
+} from 'firebase/auth'
 import {
   collection, doc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, startAfter,
   Timestamp, where, writeBatch, type QueryConstraint,
@@ -14,7 +17,21 @@ const app = initializeApp({
   projectId: 'blunderwise',
   appId: '1:25110207910:web:ec63bbeb54e4a7fe618367',
 })
-const auth = getAuth(app)
+/**
+ * Firebase loads a helper page before it can open the sign-in window. Left alone, phones load it on every
+ * visit, and computers only after the click, when on a slow connection the browser blocks a window that
+ * comes too late. So it's loaded when the sign-in button is about to show, and never otherwise.
+ * `_initialize` and `_shouldInitProactively` aren't official: check signing in after updating Firebase.
+ */
+class Helper extends (browserPopupRedirectResolver as unknown as new () => { _initialize(a: unknown): Promise<unknown> }) {
+  get _shouldInitProactively() { return false }
+}
+const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+  popupRedirectResolver: Helper as unknown as typeof browserPopupRedirectResolver,
+})
+export const readyToSignIn = () =>
+  (auth as unknown as { _popupRedirectResolver: Helper })._popupRedirectResolver._initialize(auth)
 const db = getFirestore(app)
 
 const PAGE = 25

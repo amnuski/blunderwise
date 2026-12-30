@@ -22,8 +22,9 @@ export function syncView(): View {
       const cloud = await import('./cloud')
       const user = await cloud.account()
       if (gone) return
-      if (user && loadSync()) signedIn(user)
-      else signedOut(cloud)
+      if (user && loadSync()) return signedIn(user)
+      await cloud.readyToSignIn()
+      if (!gone) signedOut(cloud)
     } catch (e) {
       if (!gone) problem(problemText(e))
     }

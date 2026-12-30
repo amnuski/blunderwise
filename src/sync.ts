@@ -134,7 +134,7 @@ export function problemText(e: unknown): string {
   if (code === 'full') return 'This browser is out of space. Delete some reviews you no longer need.'
   if (/permission-denied/.test(code)) return "This account isn't allowed to sync yet."
   if (/resource-exhausted/.test(code)) return "Today's free limit is used up. Syncing goes on tomorrow."
-  if (/popup-blocked/.test(code)) return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.'
+  if (/popup-blocked/.test(code)) return 'Your browser blocked the sign-in window. Try once more. If it happens again, allow pop-ups for this site.'
   if (!navigator.onLine || /unavailable|network|fetch|import|deadline/i.test(code)) return "Can't reach the internet. Your reviews are safe here and will sync later."
   return 'Something went wrong while syncing. It will try again later.'
 }
