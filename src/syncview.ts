@@ -1,7 +1,7 @@
 import { h, svg } from './dom'
 import type { View } from './main'
 import { owl } from './owl'
-import { sameTab } from './site'
+import { outdated, sameTab } from './site'
 import { loadSync, reviews } from './store'
 import { leave, onStatus, problemText, stopSync, sync, type Status } from './sync'
 
@@ -9,6 +9,8 @@ import { leave, onStatus, problemText, stopSync, sync, type Status } from './syn
 const DELETING = 'blunderwise:deleting'
 /** Set while going to Google and back to sign in. */
 const LEAVING = 'blunderwise:signing-in'
+/** The version that was last reloaded to get a newer one, so that it's never tried twice. */
+const RELOADED = 'blunderwise:reloaded'
 /** Google asks sites to show its own logo and colours on this button. */
 const GOOGLE = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -52,7 +54,13 @@ export function syncView(): View {
       await cloud.readyToSignIn()
       if (!gone) (early ?? signedOut())(cloud, wentWrong)
     } catch (e) {
-      if (!gone) problem(problemText(e))
+      const old = await outdated()
+      if (gone) return // never reload another page: a review may be running there
+      if (old && sessionStorage.getItem(RELOADED) !== import.meta.url) {
+        sessionStorage.setItem(RELOADED, import.meta.url)
+        return location.reload()
+      }
+      problem(old ? 'Blunderwise has been updated. Close it and open it again.' : problemText(e))
     }
   }
 
