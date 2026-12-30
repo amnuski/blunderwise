@@ -16,6 +16,8 @@ import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
 import { exercise, judge, practiceMoves, resultText, unaided, type Exercise } from './practice'
 import { CUE_END, cueOf, playCue, playMove } from './sound'
+import { faultText, lowTime, moveTimes, shortTime, timeAdvice, timeControl, timeFault } from './time'
+import { timeChart } from './timechart'
 import { deleteOldest, keepSafe, prefs, reviews, saveReview, setPrefs } from './store'
 import type { Eval, Game, Grade, SavedReview, Side } from './types'
 import { hush, isFemale, say, supported, voices } from './voice'
@@ -48,6 +50,8 @@ interface Drill {
 export function reviewView(game: Game, saved?: SavedReview): View {
   const played = replay(game.startFen, game.moves)
   const total = played.length
+  const times = moveTimes(game)
+  const pace = timeControl(game.meta.timeControl)
   let evals: (Eval | undefined)[] = saved?.evals ?? []
   let report: Report | undefined
   let ply = 0
@@ -148,6 +152,14 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   fillVoices()
   if (supported) speechSynthesis.addEventListener('voiceschanged', fillVoices)
 
+  /** Why the move got its grade, and whether the clock had something to do with it. */
+  function coachWords(g: GradedMove): string {
+    const text = explain(g, evals[g.ply - 1]!, evals[g.ply]!)
+    const fault = faultOf(g)
+    return fault ? `${text} ${faultText(fault, times![g.ply - 1]!)}` : text
+  }
+  const faultOf = (g: GradedMove) => (times && pace ? timeFault(g, times[g.ply - 1], pace) : undefined)
+
   function playCurrent() {
     const last = line().at(-1)
     if (last && prefs().sounds) void playMove(last, bottom, detour ? undefined : report?.moves[ply - 1]?.grade)
@@ -160,7 +172,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     const g = !detour && report?.moves[ply - 1]
     if (!g) return
     const { voice, voiceName, sounds, speed } = prefs()
-    const text = explain(g, evals[ply - 1]!, evals[ply]!)
+    const text = coachWords(g)
     const silent = () => advanceIn(silentDelay(g.grade, text, speed))
     // Several opening moves in a row share a sentence; hearing it once is enough.
     const repeated = playing && text === lastRead
@@ -569,11 +581,16 @@ export function reviewView(game: Game, saved?: SavedReview): View {
       let clock: string | undefined
       for (let i = at; i > 0 && !clock; i--) if (played[i - 1].color === side) clock = game.clocks[i - 1] ?? '–'
       const accuracy = report?.accuracy[side]
+      const spent = at > 0 && played[at - 1].color === side ? times?.[at - 1]?.spent : undefined
+      const left = times?.[at - 1 - Number(at > 0 && played[at - 1].color !== side)]?.after
+      const low = left !== undefined && !!pace && left <= lowTime(pace)
+      el.classList.toggle('timed', !!times && at > 0)
       el.replaceChildren(
         h('i', { className: `side ${side}` }), h('b', {}, name), elo ? h('span', { className: 'muted' }, elo) : '',
         h('span', { className: 'strip-end' },
           accuracy != null && h('span', { className: 'accuracy', title: 'Accuracy' }, `${accuracy.toFixed(1)}%`),
-          clock && clock !== '–' && h('span', { className: 'clock' }, clock)))
+          spent !== undefined && h('span', { className: 'spent', title: 'Time spent on this move' }, `took ${shortTime(spent)}`),
+          clock && clock !== '–' && h('span', { className: `clock${low ? ' low' : ''}`, title: low ? 'Low on time' : 'Time left' }, clock)))
     }
     strip(bottomStrip, bottom)
     strip(topStrip, bottom === 'w' ? 'b' : 'w')
@@ -636,7 +653,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     coachHead.replaceChildren(svg(gradeIcon(shown)),
       h('b', {}, `${g.move.san}: ${iconLabel(shown).toLowerCase()}`),
       h('span', { className: 'score' }, scoreText(evals[ply])))
-    coachText.textContent = explain(g, evals[ply - 1]!, evals[ply]!)
+    coachText.textContent = coachWords(g)
     if (g.better && g.grade !== 'book' && g.loss >= 2) {
       coachActions.append(h('button', { type: 'button', className: 'button', onclick: () => showBetter(g) }, `Show ${g.better.san}`))
     }
@@ -675,6 +692,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
           h('tr', { className: 'accuracy-row' }, h('td', {}, ratingOf(r, 'w') ?? '–'), h('th', { scope: 'row' }, 'Game rating'), h('td', {}, ratingOf(r, 'b') ?? '–')),
           ...GRADE_ORDER.filter((g) => g !== 'forced' || r.counts.w.forced || r.counts.b.forced).map((g) => h('tr', {},
             cell('w', g), h('th', { scope: 'row' }, svg(gradeIcon(g)), GRADES[g].many), cell('b', g))))),
+      timeSection(r) ?? '',
       h('p', { className: 'muted footnote' }, total < MIN_MOVES * 2
         ? 'This game is too short to estimate a rating.'
         : game.meta.whiteElo || game.meta.blackElo
@@ -686,6 +704,40 @@ export function reviewView(game: Game, saved?: SavedReview): View {
         game.meta.url && h('a', { href: game.meta.url, target: '_blank', rel: 'noopener' }, 'Open the original game')))
   }
 
+  /** How each side used the clock, for games that come with clock times. */
+  function timeSection(r: Report): HTMLElement | null {
+    if (!times) return null
+    const faults = r.moves.map(faultOf)
+    const of = (side: Side) => r.moves.filter((m) => m.side === side && times[m.ply - 1])
+    const seconds = (m: GradedMove) => times[m.ply - 1]!.spent
+    const jump = (moves: GradedMove[], text: string | number, title: string) => h('td', {}, moves.length
+      ? h('button', { type: 'button', title, onclick: () => goTo((moves.find((m) => m.ply > ply) ?? moves[0]).ply) }, text)
+      : h('span', { className: 'muted' }, 0))
+    const row = (label: string, cell: (side: Side) => HTMLElement) =>
+      h('tr', {}, cell('w'), h('th', { scope: 'row' }, label), cell('b'))
+    const faulty = (kind: 'rushed' | 'low', side: Side) => r.moves.filter((m) => m.side === side && faults[m.ply - 1] === kind)
+    const errors = (side: Side) => r.moves.filter((m) => m.side === side && ['mistake', 'miss', 'blunder'].includes(m.grade)).length
+    const me = game.me
+    const advice = me && timeAdvice(errors(me), faulty('rushed', me).length, faulty('low', me).length)
+    return h('section', { className: 'time' },
+      h('h2', {}, 'Time spent on each move'),
+      advice ? h('p', {}, advice) : '',
+      timeChart(r.moves, times, faults, (p) => goTo(p)),
+      h('p', { className: 'time-key muted' },
+        h('span', {}, h('i', { className: 'w' }), game.meta.white), h('span', {}, h('i', { className: 'b' }), game.meta.black),
+        faults.some(Boolean) && h('span', {}, h('i', { className: 'fault' }), 'Rushed or low-time mistake')),
+      h('table', {},
+        h('thead', { className: 'visually-hidden' }, h('tr', {}, h('th', { scope: 'col' }, game.meta.white), h('td'), h('th', { scope: 'col' }, game.meta.black))),
+        h('tbody', {},
+          row('Average', (s) => h('td', {}, shortTime(of(s).reduce((a, m) => a + seconds(m), 0) / of(s).length))),
+          row('Longest', (s) => {
+            const slowest = of(s).reduce((a, m) => (seconds(m) > seconds(a) ? m : a))
+            return jump([slowest], shortTime(seconds(slowest)), `Show ${slowest.move.san}`)
+          }),
+          row('Rushed mistakes', (s) => jump(faulty('rushed', s), faulty('rushed', s).length, `Show ${sideName(s)}'s rushed mistakes`)),
+          row('Low-time mistakes', (s) => jump(faulty('low', s), faulty('low', s).length, `Show ${sideName(s)}'s mistakes when low on time`)))))
+  }
+
   function buildMoves(r: Report) {
     const rows: HTMLElement[] = []
     for (const m of r.moves) {
@@ -695,7 +747,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
       }
       const shown = iconOf(m.grade, m.move.san)
       rows.at(-1)!.append(h('button', {
-        type: 'button', 'data-ply': m.ply, title: iconLabel(shown), onclick: () => goTo(m.ply),
+        type: 'button', 'data-ply': m.ply, title: iconLabel(shown) + (times?.[m.ply - 1] ? `, ${shortTime(times[m.ply - 1]!.spent)}` : ''), onclick: () => goTo(m.ply),
       }, svg(gradeIcon(shown)), h('span', { className: 'san' }, m.move.san), h('span', { className: 'muted' }, scoreText(evals[m.ply]))))
     }
     moveList.replaceChildren(...rows)

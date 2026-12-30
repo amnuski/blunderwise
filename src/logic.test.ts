@@ -10,6 +10,7 @@ import { gameRating } from './rating'
 import { gameUrl, lichessGameId, parseGame } from './sources'
 import { exercise, judge, practiceMoves, resultText, unaided } from './practice'
 import { cueOf, soundOf } from './sound'
+import { faultText, lowTime, moveTimes, rushTime, shortTime, timeAdvice, timeControl, timeFault } from './time'
 import { spoken } from './voice'
 import type { Eval, Line } from './types'
 
@@ -242,5 +243,50 @@ describe('speed', () => {
   it('uses one engine per real core, never none and never more than there are positions', () => {
     expect([1, 2, 8, 12, 32].map((threads) => engineCount(threads, 80))).toEqual([1, 1, 4, 6, 6])
     expect(engineCount(8, 2)).toBe(2)
+  })
+})
+
+describe('time per move', () => {
+  const game = (timeControl: string | undefined, clocks: (string | undefined)[], url?: string) =>
+    ({ clocks, meta: { white: 'a', black: 'b', result: '', timeControl, url } })
+  const spent = (...args: Parameters<typeof game>) => moveTimes(game(...args))?.map((t) => t?.spent)
+
+  it('works out the time from the clocks, with and without added time', () => {
+    expect(spent('600', ['09:58', '09:50', '09:30', '09:50'])).toEqual([2, 10, 28, 0])
+    expect(spent('180+2', ['03:00', '02:57', '02:50', '02:59'])).toEqual([2, 5, 12, 0])
+    expect(spent('5400+30', ['1:30:20', '1:29:00', '58:50', '1:29:30'])).toEqual([10, 90, 1920, 0])
+  })
+  it('never invents a time', () => {
+    expect(spent('600', ['09:58', '09:50', undefined, '09:40', '09:00', '09:39'])).toEqual([2, 10, undefined, 10, undefined, 1])
+    expect(spent('600', ['09:50', '09:50', '10:04', '09:50'])).toEqual([10, 10, 0, 0]) // the opponent gave extra time
+    expect(spent('600', [undefined, undefined])).toBeUndefined()
+    expect(spent('600', ['09:50'])).toBeUndefined()
+    for (const control of [undefined, '1/86400', '40/7200:3600', '-', '0']) expect(spent(control, ['1:00', '1:00'])).toBeUndefined()
+  })
+  it('knows berserk on Lichess: half the clock and no added time', () => {
+    expect(spent('180+2', ['01:30', '03:00', '01:25', '02:52'], 'https://lichess.org/abcd1234')).toEqual([0, 2, 5, 10])
+  })
+  it('blames the clock only for mistakes, and never calls bullet rushed', () => {
+    const rapid = timeControl('600')!
+    expect([lowTime(rapid), rushTime(rapid)]).toEqual([60, 3])
+    const fault = (grade: 'blunder' | 'best', s: number, before: number, control = rapid) => timeFault({ grade }, { spent: s, before, after: before - s }, control)
+    expect(fault('blunder', 2, 400)).toBe('rushed')
+    expect(fault('blunder', 4, 400)).toBeUndefined()
+    expect(fault('blunder', 2, 120)).toBeUndefined()
+    expect(fault('blunder', 9, 50)).toBe('low')
+    expect(fault('best', 1, 400)).toBeUndefined()
+    expect(fault('blunder', 1, 50, timeControl('60')!)).toBeUndefined()
+    expect(fault('blunder', 1, 8, timeControl('60')!)).toBe('low')
+  })
+  it('puts it into words', () => {
+    expect([0.4, 59.6, 72, 3725].map(shortTime)).toEqual(['0 s', '1:00', '1:12', '1:02:05'])
+    expect(faultText('rushed', { spent: 2, before: 482, after: 480 })).toBe('It was played in 2 seconds, with 8 minutes left to think.')
+    expect(faultText('rushed', { spent: 1, before: 593, after: 592 })).toBe('It was played almost at once, with 9 minutes left to think.')
+    expect(faultText('low', { spent: 3, before: 1, after: 0 })).toBe('Time was short: 1 second left.')
+    expect(timeAdvice(0, 0, 0)).toBe('')
+    expect(timeAdvice(1, 0, 0)).toBe("Time wasn't the problem: your one mistake wasn't rushed or made in time trouble.")
+    expect(timeAdvice(5, 0, 0)).toBe("Time wasn't the problem: none of your 5 mistakes were rushed or made in time trouble.")
+    expect(timeAdvice(5, 2, 1)).toMatch(/^2 of your 5 mistakes were played in a hurry/)
+    expect(timeAdvice(1, 0, 1)).toMatch(/^Your one mistake was made when time was nearly out/)
   })
 })
