@@ -8,6 +8,7 @@ import { inject } from '@vercel/analytics'
 import { h, svg } from './dom'
 import { homeView, icon } from './home'
 import { licencesView } from './licences'
+import { openingView } from './openingview'
 import { privacyView } from './privacy'
 import { progressView } from './progressview'
 import { reviewView } from './review'
@@ -70,6 +71,7 @@ function route() {
   view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView()
     : location.hash === '#/sync' ? syncView()
     : location.hash === '#/practice' ? trainView()
+    : location.hash === '#/openings' ? openingView()
     : location.hash === '#/privacy' ? privacyView()
     : shared ? reviewView({ ...shared, me: undefined }, { ...shared, me: undefined }, { bottom: shared.me ?? 'w' })
     : game ? reviewView(game, findReview(game.id))

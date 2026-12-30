@@ -57,10 +57,12 @@ export interface Attempt {
 }
 
 /** What the review already knows about an answer: the move from the game, or the engine's own first choice. */
-export function knownResult(attempt: Move, g: GradedMove, prev: Eval, next: Eval): Eval | undefined {
-  if (attempt.lan === g.move.lan) return next
+export const knownResult = (attempt: Move, g: GradedMove, prev: Eval, next: Eval): Eval | undefined =>
+  (attempt.lan === g.move.lan ? next : topResult(attempt, prev))
+/** Where the engine's own first choice leads. */
+export function topResult(attempt: Move, prev: Eval): Eval | undefined {
   const [top] = prev.lines
-  if (attempt.lan === top.pv[0]) {
+  if (attempt.lan === top?.pv[0]) {
     return { depth: prev.depth, lines: [{ ...top, pv: top.pv.slice(1) }], over: gameOver(new Chess(attempt.after)) }
   }
 }

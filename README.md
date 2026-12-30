@@ -26,6 +26,9 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
    blunder. Any move that would be graded Good or better counts as solved. `#/practice` (`src/trainer.ts`,
    `src/trainview.ts`) does the same with positions from all saved games, and brings each one back after
    1 to 60 days, depending on how it went. When they come back is kept on the device and isn't synced.
+   `#/openings` (`src/repertoire.ts`, `src/openingview.ts`) trains the first ten moves: it builds a tree of
+   the user's own games and answers with the replies they met. A line ends at the first move they get wrong
+   in their games, once they have found something better.
 8. **Time** (`src/time.ts`, `src/timechart.ts`): works out the time spent on each move from the clocks in the
    PGN, and marks mistakes that were rushed or made with little time left. Daily games are left out.
 9. **Progress** (`src/progress.ts`, `src/progressview.ts`): accuracy, game rating, mistakes, openings and time use

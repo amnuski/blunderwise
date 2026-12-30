@@ -116,7 +116,7 @@ function sections(games: GameStats[]): HTMLElement[] {
     h('div', { className: 'progress-key muted' },
       h('span', {}, h('i', { className: 'dot' }), 'One game'), h('span', {}, h('i', { className: 'line' }), 'Average of the last 5'),
       h('span', {}, h('i', { className: 'mistake' }), 'Mistakes'), h('span', {}, h('i', { className: 'blunder' }), 'Blunders')),
-    h('section', {}, h('h2', {}, 'Openings'), h('div', { className: 'opening-tables' }, ...(['w', 'b'] as const).map((s) => openingTable(games, s)))),
+    h('section', {}, h('h2', {}, 'Openings'), h('p', {}, h('a', { href: '#/openings' }, 'Train your openings')), h('div', { className: 'opening-tables' }, ...(['w', 'b'] as const).map((s) => openingTable(games, s)))),
     ...(time.games && time.errors ? [timePart(time)] : []),
     gameTable(games),
   ]

@@ -214,10 +214,14 @@ function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void
     icon('M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01'),
     h('span', {}, h('b', {}, 'Practise your mistakes'), practiceWords), icon('M9 6l6 6-6 6'))
 
+  const train = h('a', { href: '#/openings', className: 'practice-link' },
+    icon('M4 5.5h6.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 0-1.5-1.5H4zM20 5.5h-6.5A1.5 1.5 0 0 0 12 7v12a1.5 1.5 0 0 1 1.5-1.5H20z'),
+    h('span', {}, h('b', {}, 'Train your openings'), h('span', { className: 'muted' }, 'The first ten moves of your games')), icon('M9 6l6 6-6 6'))
+
   const summarise = () => {
     const total = reviews().length
     const again = dueCount()
-    practice.hidden = !total
+    practice.hidden = train.hidden = !total
     practiceWords.textContent = again ? `${again} ${again === 1 ? 'position' : 'positions'} to repeat today` : 'Positions from all your games'
     count.textContent = total ? String(total) : ''
     const used = spaceUsed()
@@ -331,7 +335,7 @@ function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void
     if (seen !== undefined && s.arrived !== seen) reload()
     seen = s.arrived
   })
-  const el = h('section', { className: 'recent' }, practice, h('h2', {}, 'Your reviews ', count), note, list, more,
+  const el = h('section', { className: 'recent' }, practice, train, h('h2', {}, 'Your reviews ', count), note, list, more,
     h('div', { className: 'backup' },
       h('p', { className: 'muted' }, 'Export your reviews to keep a backup, or to import them on another device.'),
       h('div', { className: 'row' }, exportButton, file, h('label', { htmlFor: 'reviews-file', className: 'button quiet' }, 'Import reviews')),

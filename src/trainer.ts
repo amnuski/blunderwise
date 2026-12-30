@@ -28,7 +28,10 @@ export interface Task {
 export const dayNumber = (now = new Date()) => Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000)
 
 /** The same position is one thing to learn, whichever game it was in. The move counters don't matter. */
-export const taskKey = (g: GradedMove) => hash(g.move.before.split(' ').slice(0, 4).join(' '))
+export const positionKey = (fen: string) => hash(fen.split(' ').slice(0, 4).join(' '))
+export const taskKey = (g: GradedMove) => positionKey(g.move.before)
+/** How far along a position is after an answer. Only finding it at once counts as knowing it. */
+export const nextStep = (step: number | undefined, known: boolean) => (known ? Math.min((step ?? 0) + 1, GAPS.length - 1) : 0)
 
 function load(): Memories {
   try {
@@ -51,11 +54,10 @@ export function dueCount(): number {
   return Object.values(load()).filter(([id, , , due]) => due <= today && here.has(id)).length
 }
 
-/** Notes how it went, and returns in how many days the position comes back. Only finding it at once counts as knowing it. */
+/** Notes how it went, and returns in how many days the position comes back. */
 export function remember(task: Task, e: Exercise): number {
   const all = load()
-  const known = unaided(e) && e.tries === 1
-  const step = known ? Math.min((all[task.key]?.[2] ?? 0) + 1, GAPS.length - 1) : 0
+  const step = nextStep(all[task.key]?.[2], unaided(e) && e.tries === 1)
   all[task.key] = [task.review.id, task.g.ply, step, dayNumber() + GAPS[step]]
   store(all)
   return GAPS[step]

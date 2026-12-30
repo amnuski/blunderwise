@@ -214,9 +214,10 @@ button { cursor: pointer; }
 .recent a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .recent a:hover b { text-decoration: underline; }
 .recent .practice-link {
-  display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 14px; margin-bottom: 10px; padding: 14px 16px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
 }
+.practice-link:not([hidden]) + h2 { margin-top: 24px; }
 .practice-link[hidden] { display: none !important; }
 .practice-link:hover { border-color: var(--accent); }
 .practice-link svg { flex: none; width: 24px; height: 24px; color: var(--accent); }
@@ -432,6 +433,21 @@ a.button { text-decoration: none; }
 .progress-key .line { width: 18px; height: 3px; border-radius: 2px; background: var(--accent); }
 .opening-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px 48px; margin-top: 12px; }
 .opening-tables h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 600 1rem/1.4 var(--body); }
+.opening-list { margin-top: 10px; }
+.opening-list li + li { border-top: 1px solid var(--line); }
+.opening-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 60px; padding: 8px 10px;
+  border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; cursor: pointer;
+}
+.opening-list button:hover { background: var(--raised); }
+.opening-list b, .opening-list b + span { display: block; }
+.opening-list span { font-size: 0.875rem; }
+.opening-list b { font-size: 1rem; }
+.opening-list button > span:last-child { flex: none; }
+.opening-list .todo { color: var(--accent); font-weight: 600; }
+.drill progress { width: 100%; margin: 6px 0 14px; accent-color: var(--accent); }
+.drill .line-so-far { margin-bottom: 14px; font: 600 0.95rem/1.7 var(--mono); }
+.drill > .row { margin-top: 14px; }
 .progress-page table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .progress-page th, .progress-page td { padding: 7px 0 7px 14px; text-align: right; white-space: nowrap; font-weight: 500; }
 .progress-page td { font-family: var(--mono); font-size: 0.875rem; }

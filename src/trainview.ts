@@ -1,18 +1,17 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js'
-import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
-import { movesFrom, playBoard } from './board'
+import { coachBoard, coachButton as button, sideMark } from './coachboard'
 import { h, svg } from './dom'
 import { Engine } from './engine'
-import { boardBadge, gradeIcon, iconOf } from './grades'
+import { gradeIcon } from './grades'
 import type { View } from './main'
 import { owl } from './owl'
 import { attemptText, exercise, judge, knownResult, resultText, unaided, type Attempt, type Exercise } from './practice'
-import { CUE_END, playCue, playMove } from './sound'
-import { prefs, setPrefs } from './store'
+import { playCue, playMove } from './sound'
+import { prefs } from './store'
 import { pickRound, remember, type Round, type Task } from './trainer'
 import type { Eval, Side } from './types'
-import { hush, say, supported } from './voice'
+import { hush } from './voice'
 
 /** `again` is set when going over a position a second time: that doesn't change when it comes back. */
 interface Item extends Task { e: Exercise; again?: boolean; backIn?: number }
@@ -27,24 +26,8 @@ export function trainView(): View {
   let gone = false
   let engine: Engine | undefined
 
-  const bird = owl()
-  const board = playBoard({ fen: () => fen(), bottom: () => items[at]?.side ?? 'w', onMove: attempt, onCancel: () => render() })
-  const top = h('div', { className: 'strip' })
-  const bottom = h('div', { className: 'strip' })
-  const head = h('div', { className: 'coach-head' })
-  const text = h('p')
-  const actions = h('div', { className: 'row' })
   const list = h('section', { className: 'drill', 'aria-label': 'This round' })
-  const toggle = (label: string, key: 'sounds' | 'voice') => {
-    const box = h('input', { type: 'checkbox', checked: prefs()[key], onchange: () => { setPrefs({ [key]: box.checked }); if (key === 'voice') hush() } })
-    return h('label', {}, box, label)
-  }
-  const table = h('div', { className: 'review train' },
-    h('div', { className: 'table' }, top, h('div', { className: 'board-row' }, board.el), bottom),
-    h('div', { className: 'panel' },
-      h('section', { className: 'coach', 'aria-live': 'polite' },
-        h('div', { className: 'coach-owl' }, bird.el), h('div', { className: 'coach-body' }, head, text, actions)),
-      list, h('div', { className: 'audio' }, toggle('Sounds', 'sounds'), supported && toggle('Voice', 'voice'))))
+  const table = coachBoard(list, attempt)
 
   // Shown while looking for positions, and when there are none.
   const greeter = owl()
@@ -83,7 +66,7 @@ export function trainView(): View {
   }
   function start(next: Item[]) {
     items = next
-    el.replaceChildren(table)
+    el.replaceChildren(table.el)
     open(0)
   }
   function open(i: number) {
@@ -91,7 +74,7 @@ export function trainView(): View {
     at = i
     now = { stage: 'ask' }
     render()
-    focusAction()
+    table.focus()
   }
   function next() {
     const order = items.map((_, i) => (at + 1 + i) % items.length)
@@ -101,13 +84,12 @@ export function trainView(): View {
     now = { stage: 'done' }
     render()
     speak()
-    focusAction()
+    table.focus()
   }
 
   // ---- One position ------------------------------------------------------
   const before = (t: Task) => t.review.evals[t.g.ply - 1]
   const after = (t: Task) => t.review.evals[t.g.ply]
-  const shown = () => now.attempt ?? items[at]?.g.prior
   const fen = () => now.attempt?.after ?? items[at].g.move.before
 
   function finish(item: Item, result: Exercise['result']) {
@@ -121,7 +103,7 @@ export function trainView(): View {
     now = { stage: 'ask', hint: true }
     render()
     speak()
-    focusAction()
+    table.focus()
   }
   function answer() {
     const item = items[at]
@@ -130,7 +112,7 @@ export function trainView(): View {
     render()
     if (prefs().sounds) void playMove(item.g.better!, item.side)
     speak()
-    focusAction()
+    table.focus()
   }
   function attempt(from: Key, to: Key, promotion?: PieceSymbol) {
     if (now.stage !== 'ask') return
@@ -152,7 +134,7 @@ export function trainView(): View {
       render()
       if (solved && prefs().sounds) void playCue('great')
       speak(solved)
-      focusAction()
+      table.focus()
     }
     const known = knownResult(move, item.g, before(item), after(item))
     if (known) return settle(known)
@@ -164,7 +146,7 @@ export function trainView(): View {
       if (now !== checking || gone) return
       now = asked
       render()
-      text.textContent = e.message
+      table.note(e.message)
     })
   }
 
@@ -180,87 +162,53 @@ export function trainView(): View {
       all && items.every((i) => (i.backIn ?? 0) > 1) && 'They come back later, to make sure they stick.',
     ].filter(Boolean).join(' ')
   }
-  function speak(cue = false) {
-    const { voice, voiceName, speed, sounds } = prefs()
-    if (voice) say(speech(), { voiceName, rate: speed, pause: cue && sounds ? CUE_END.great : undefined })
-  }
-  function focusAction() {
-    actions.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
-  }
+  const speak = (cue = false) => table.speak(speech(), cue)
 
   // ---- Drawing -----------------------------------------------------------
   function render() {
-    board.closePicker()
-    renderBoard()
-    const { review, side } = items[at]
+    const { review, side, g } = items[at]
+    const { stage, attempt: tried, grade } = now
     const strip = (box: HTMLElement, s: Side) => {
       const [name, elo] = s === 'w' ? [review.meta.white, review.meta.whiteElo] : [review.meta.black, review.meta.blackElo]
-      box.replaceChildren(h('i', { className: `side ${s}` }), h('b', {}, name), elo ? h('span', { className: 'muted' }, elo) : '',
-        s === side && now.stage === 'ask' ? h('span', { className: 'strip-end' }, `${s === 'w' ? 'White' : 'Black'} to move`) : '')
+      box.replaceChildren(sideMark(s), h('b', {}, name), elo ? h('span', { className: 'muted' }, elo) : '',
+        s === side && stage === 'ask' ? h('span', { className: 'strip-end' }, `${s === 'w' ? 'White' : 'Black'} to move`) : '')
     }
-    strip(top, side === 'w' ? 'b' : 'w')
-    strip(bottom, side)
-    renderCoach()
-    renderList()
-  }
-  function renderBoard() {
-    const { side, g } = items[at]
-    const chess = new Chess(fen())
-    const last = shown()
-    const turn = chess.turn() === 'w' ? 'white' : 'black'
-    const mark = now.attempt && now.grade ? { move: now.attempt, grade: now.grade } : undefined
-    const shapes: DrawShape[] = []
-    if (mark) {
-      const atRightEdge = mark.move.to[0] === (side === 'w' ? 'h' : 'a')
-      shapes.push({ orig: mark.move.to, customSvg: { html: boardBadge(iconOf(mark.grade, mark.move.san), atRightEdge ? 'left' : 'right'), center: 'orig' } })
-    }
-    if (now.stage === 'ask' && now.hint) shapes.push({ orig: g.better!.from, brush: 'yellow' })
-    const asking = now.stage === 'ask'
-    board.ground.set({
-      fen: chess.fen(), orientation: side === 'w' ? 'white' : 'black', turnColor: turn,
-      check: chess.isCheck(), lastMove: last ? [last.from, last.to] : undefined,
-      movable: { color: asking ? turn : undefined, dests: asking ? movesFrom(chess) : new Map() },
-      highlight: { custom: new Map(mark ? [[mark.move.from, `g-${mark.grade}`], [mark.move.to, `g-${mark.grade}`]] : []) },
-    })
-    board.ground.setAutoShapes(shapes)
-  }
-  function renderCoach() {
-    const { g, review, side } = items[at]
-    const { stage, attempt: tried, grade } = now
-    const button = (label: string, onclick: () => void, quiet = false) =>
-      h('button', { type: 'button', className: `button${quiet ? ' quiet' : ''}`, onclick }, label)
+    strip(table.top, side === 'w' ? 'b' : 'w')
+    strip(table.bottom, side)
+
     const left = items.some(({ e }, i) => !e.result && i !== at)
     const onward = () => [button(left ? 'Next position' : 'See how you did', next),
       h('a', { href: `#/review/${review.id}`, className: 'button quiet' }, 'Open the game')]
     const redo = items.filter(({ e }) => !unaided(e))
-
-    bird.mood(stage === 'right' || stage === 'done' ? 'pleased' : stage === 'wrong' ? 'doubtful' : 'calm')
-    const square = tried?.to
-    if (square) bird.look(-1, ((side === 'w' ? 8 - Number(square[1]) : Number(square[1]) - 1) - 2.5) / 5)
-    else bird.look(-0.4, 0.2)
-    head.replaceChildren(
-      grade && tried ? svg(gradeIcon(iconOf(grade, tried.san))) : '',
-      h('b', {}, {
+    table.coach({
+      mood: stage === 'right' || stage === 'done' ? 'pleased' : stage === 'wrong' ? 'doubtful' : 'calm',
+      title: {
         ask: 'Find a better move', checking: `Trying ${tried?.san}`, wrong: `${tried?.san}: not this one`,
         right: `${tried?.san}: well done`, shown: `The answer: ${g.better!.san}`, done: 'Round finished',
-      }[stage]),
-      stage === 'done' ? '' : h('span', { className: 'score' }, `${at + 1} of ${items.length}`))
-    text.textContent = speech()
-    actions.replaceChildren(...{
-      ask: () => [
-        now.hint ? button('Show the answer', answer, true) : button('Hint', hint, true),
-        left ? button('Skip', next, true) : '',
-      ],
-      checking: () => [],
-      wrong: () => [button('Try again', () => { now = { stage: 'ask', hint: now.hint }; render() }), button('Show the answer', answer, true)],
-      right: onward,
-      shown: onward,
-      done: () => [
-        more ? button('Practise more', () => void newRound()) : '',
-        redo.length ? button('Go over the hard ones again', () => start(redo.map((i) => ({ ...i, e: exercise(i.g), again: true }))), more) : '',
-        h('a', { href: '#/', className: `button${more || redo.length ? ' quiet' : ''}` }, 'Back to the home page'),
-      ],
-    }[stage]())
+      }[stage],
+      score: stage === 'done' ? undefined : `${at + 1} of ${items.length}`,
+      text: speech(),
+      actions: {
+        ask: () => [
+          now.hint ? button('Show the answer', answer, true) : button('Hint', hint, true),
+          left ? button('Skip', next, true) : '' as const,
+        ],
+        checking: () => [],
+        wrong: () => [button('Try again', () => { now = { stage: 'ask', hint: now.hint }; render() }), button('Show the answer', answer, true)],
+        right: onward,
+        shown: onward,
+        done: () => [
+          more ? button('Practise more', () => void newRound()) : '' as const,
+          redo.length ? button('Go over the hard ones again', () => start(redo.map((i) => ({ ...i, e: exercise(i.g), again: true }))), more) : '' as const,
+          h('a', { href: '#/', className: `button${more || redo.length ? ' quiet' : ''}` }, 'Back to the home page'),
+        ],
+      }[stage](),
+    })
+    table.show({
+      fen: fen(), side, last: tried ?? g.prior, asking: stage === 'ask', grade: tried && grade,
+      clue: stage === 'ask' && now.hint ? g.better!.from : undefined,
+    })
+    renderList()
   }
   function renderList() {
     list.replaceChildren(
@@ -282,7 +230,7 @@ export function trainView(): View {
       gone = true
       hush()
       engine?.quit()
-      board.destroy()
+      table.destroy()
     },
   }
 }
