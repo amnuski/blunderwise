@@ -61,3 +61,6 @@ route()
 
 // Counts visits on the live site only. The part after # is dropped, so no review's address is sent.
 if (import.meta.env.PROD) inject({ beforeSend: (event) => ({ ...event, url: event.url.split('#')[0] }) })
+
+// Lets the site work without internet, and be installed like an app.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(console.error)
