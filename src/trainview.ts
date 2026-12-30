@@ -152,7 +152,7 @@ export function trainView(): View {
 
   // ---- Words -------------------------------------------------------------
   function speech(): string {
-    if (now.stage !== 'done') return attemptText(now, items[at].g, before(items[at]), after(items[at]), 'You')
+    if (now.stage !== 'done') return attemptText(now, items[at].g, before(items[at]), after(items[at]), items[at].g.side)
     const found = items.filter(({ e }) => unaided(e)).length
     const all = found === items.length
     return [

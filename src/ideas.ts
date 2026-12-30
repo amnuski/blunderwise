@@ -7,11 +7,11 @@ interface Target { type: PieceSymbol; square: Square }
 
 const FILES = 'abcdefgh'
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
-const theirName = (c: Color) => (c === 'w' ? 'White' : 'Black')
 const squareAt = (file: number, rank: number) =>
   file >= 0 && file < 8 && rank >= 1 && rank <= 8 ? (`${FILES[file]}${rank}` as Square) : undefined
 const place = (s: Square) => [FILES.indexOf(s[0]), Number(s[1])] as const
-const named = (t: Target) => `the ${PIECE_NAME[t.type]} on ${t.square}`
+/** Pieces belong to someone: `the` is "your" when they are the reader's. */
+const named = (t: Target, the = 'the') => `${the} ${PIECE_NAME[t.type]} on ${t.square}`
 /** Rank as the player sees it: 1 is their own back rank. */
 const ownRank = (s: Square, c: Color) => (c === 'w' ? Number(s[1]) : 9 - Number(s[1]))
 
@@ -53,16 +53,20 @@ function linedUp(chess: Chess, from: Square, type: PieceSymbol, color: Color): [
   return pairs
 }
 
-const both = (list: Target[]) => {
+const both = (list: Target[], the: string) => {
   const [a, b] = list
-  return list.length === 2 && a.type === b.type ? `both ${PIECE_NAME[a.type]}s`
-    : list.map((t) => `the ${PIECE_NAME[t.type]}`).join(list.length > 2 ? ', ' : ' and ').replace(/, (?=[^,]*$)/, ' and ')
+  return list.length === 2 && a.type === b.type ? `both ${the === 'the' ? '' : `${the} `}${PIECE_NAME[a.type]}s`
+    : list.map((t) => `${the} ${PIECE_NAME[t.type]}`).join(list.length > 2 ? ', ' : ' and ').replace(/, (?=[^,]*$)/, ' and ')
 }
 
-/** A fork, skewer, pin, uncovered attack or threat made by this move, as "forks the king and rook". */
-export function tactic(move: Move): string | null {
+/**
+ * A fork, skewer, pin, uncovered attack or threat made by this move, as "forks the king and rook".
+ * `me` is the side of the person reading, whose pieces are "yours".
+ */
+export function tactic(move: Move, me?: Color): string | null {
   const us = move.color
   const them = other(us)
+  const the = them === me ? 'your' : 'the'
   const after = new Chess(move.after)
   const type = move.promotion ?? move.piece
   const check = after.isCheck()
@@ -80,17 +84,17 @@ export function tactic(move: Move): string | null {
     }
     if (targets.length > 1) {
       targets.sort((a, b) => (b.type === 'k' ? 99 : VALUE[b.type]) - (a.type === 'k' ? 99 : VALUE[a.type]))
-      return `forks ${both(targets)}`
+      return `forks ${both(targets, the)}`
     }
     const old = linedUp(before, move.from, type, us).map((pair) => pair.map((t) => t.square).join())
     for (const [front, back] of linedUp(after, move.to, type, us)) {
       if (old.includes([front.square, back.square].join())) continue
       const [f, b] = [front, back].map((t) => (t.type === 'k' ? 99 : VALUE[t.type]))
       const wins = (t: Target) => t.type === 'k' || VALUE[t.type] > worth || !guarded(t)
-      if (f < b && f >= 3 && wins(back)) return `pins ${named(front)} to the ${PIECE_NAME[back.type]}`
+      if (f < b && f >= 3 && wins(back)) return `pins ${named(front, the)} to ${the} ${PIECE_NAME[back.type]}`
       // After the front piece steps aside, the one behind must really fall.
       if (f > b && b >= 3 && (front.type === 'k' || f > worth) && (b > worth || !guarded(back)) && !near(front, back)) {
-        return `skewers the ${PIECE_NAME[front.type]} and the ${PIECE_NAME[back.type]} behind it`
+        return `skewers ${the} ${PIECE_NAME[front.type]} and the ${PIECE_NAME[back.type]} behind it`
       }
     }
   }
@@ -113,8 +117,8 @@ export function tactic(move: Move): string | null {
     if (gain < 1 || gain <= (best?.gain ?? 0)) continue
     if (exchange(before, m.to) >= gain) continue // that was already on the board
     const target = { type: m.captured, square: m.to }
-    if (m.from === move.to) best = { gain, text: `attacks ${named(target)}` }
-    else if (!before.attackers(m.to, us).includes(m.from)) best = { gain, text: `opens an attack on ${named(target)} by the ${PIECE_NAME[m.piece]}` }
+    if (m.from === move.to) best = { gain, text: `attacks ${named(target, the)}` }
+    else if (!before.attackers(m.to, us).includes(m.from)) best = { gain, text: `opens an attack on ${named(target, the)} by the ${PIECE_NAME[m.piece]}` }
   }
   return best?.text ?? null
 }
@@ -125,9 +129,9 @@ const near = (front: Target, back: Target) => {
   return front.type === 'k' && Math.max(Math.abs(a - c), Math.abs(b - d)) <= 2
 }
 
-function capture(move: Move, prior: Move | undefined, reply: string | undefined): string | null {
+function capture(move: Move, prior: Move | undefined, reply: string | undefined, me?: Color): string | null {
   if (!move.captured) return null
-  const target = named({ type: move.captured, square: move.to })
+  const target = named({ type: move.captured, square: move.to }, other(move.color) === me ? 'your' : 'the')
   if (new Chess(move.before).isCheck() && move.piece !== 'k' && !/x/.test(prior?.san ?? '')) return `takes ${target}, the piece giving check`
   if (prior?.captured && prior.to === move.to) return `takes back on ${move.to}`
   const gain = captureGain(move)
@@ -163,7 +167,7 @@ function safety(move: Move): string | null {
 }
 
 /** Where the move puts the piece, and what that is good for. */
-function position(move: Move): string | null {
+function position(move: Move, me?: Color): string | null {
   const { piece, color: us, to, from } = move
   const them = other(us)
   const after = new Chess(move.after)
@@ -190,7 +194,7 @@ function position(move: Move): string | null {
     if (rival) return `challenges the pawn on ${rival}`
     // Is a knight or bishop kept off a square it could otherwise use?
     const visitor = asIf(move.before, them)?.moves({ verbose: true }).find((m) => 'nb'.includes(m.piece) && hits.includes(m.to) && ownRank(m.to, us) >= 4)
-    if (visitor) return `keeps ${theirName(them)}'s ${PIECE_NAME[visitor.piece]} off ${visitor.to}`
+    if (visitor) return `keeps ${them === me ? 'your' : them === 'w' ? "White's" : "Black's"} ${PIECE_NAME[visitor.piece]} off ${visitor.to}`
     return null
   }
 
@@ -233,14 +237,14 @@ function position(move: Move): string | null {
  * What a move does, as "develops the knight and attacks the pawn on e5".
  * `line` is how the engine expects play to go on after it.
  */
-export function idea(move: Move, prior?: Move, line: string[] = []): string | null {
+export function idea(move: Move, prior?: Move, line: string[] = [], me?: Color): string | null {
   const retaken = !!move.captured && line[0]?.slice(2, 4) === move.to
-  const took = capture(move, prior, line[0])
+  const took = capture(move, prior, line[0], me)
   const saved = safety(move)
   // What a piece attacks means little when it is about to be taken back.
-  const hit = retaken ? null : tactic(move)
+  const hit = retaken ? null : tactic(move, me)
   const check = !hit && move.san.endsWith('+') ? 'gives check' : null
-  let spot = took && !move.promotion ? null : position(move)
+  let spot = took && !move.promotion ? null : position(move, me)
   if ((spot?.startsWith('challenges') && hit?.startsWith('attacks')) || ((saved || hit) && spot?.includes('more room'))) spot = null
   const parts = [took, spot, saved, hit ?? check].filter((p) => p !== null)
   // Two ideas are plenty, and a long one stands alone.

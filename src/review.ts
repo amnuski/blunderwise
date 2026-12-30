@@ -8,7 +8,7 @@ import { showCard } from './cardview'
 import { chart } from './chart'
 import { h, svg } from './dom'
 import { analyseGame, Engine } from './engine'
-import { explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
+import { explain, lineSan, lineScore, scoreText, sideName, standing, stands } from './explain'
 import { evalChance, playUci, replay, type GradedMove, type Report } from './grade'
 import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, type Icon, iconLabel, iconOf, KEY_GRADES } from './grades'
 import { icon } from './home'
@@ -142,7 +142,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     const known = words.get(g)
     if (known) return known
     const fault = faultOf(g)
-    const text = explain(g, evals[g.ply - 1]!, evals[g.ply]!) + (fault ? ` ${faultText(fault, times![g.ply - 1]!)}` : '')
+    const text = explain(g, evals[g.ply - 1]!, evals[g.ply]!, { me: game.me }) + (fault ? ` ${faultText(fault, times![g.ply - 1]!)}` : '')
     words.set(g, text)
     return text
   }
@@ -266,8 +266,6 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   }
 
   // ---- Practice ----------------------------------------------------------
-  const who = (side: Side) => (game.me === side ? 'You' : sideName(side))
-
   function startDrill(side: Side, items: Exercise[]) {
     bottom = side
     openExercise({ side, items, at: 0, stage: 'ask' }, 0)
@@ -357,7 +355,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   function drillText(d: Drill): string {
     if (d.stage !== 'done') {
       const { g } = d.items[d.at]
-      return attemptText(d, g, evals[g.ply - 1]!, evals[g.ply]!, who(d.side))
+      return attemptText(d, g, evals[g.ply - 1]!, evals[g.ply]!, game.me)
     }
     const solved = d.items.filter(unaided).length
     if (solved === d.items.length) return solved === 1 ? 'You found the better move yourself.' : `You found all ${solved} better moves yourself.`
@@ -589,8 +587,8 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     if (e.over) return e.over === 'draw' ? 'This is a draw.' : 'Checkmate.'
     const chance = evalChance(e)
     const side: Side = chance >= 50 ? 'w' : 'b'
-    const text = standing(Math.max(chance, 100 - chance))
-    return text === 'about equal' ? 'About equal.' : `${sideName(side)} is ${text}.`
+    const best = Math.max(chance, 100 - chance)
+    return standing(best) === 'about equal' ? 'About equal.' : `${stands(side, best, game.me)}.`
   }
 
   /** Opens the phone's own share menu, or copies the link on a computer. */

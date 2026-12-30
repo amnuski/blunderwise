@@ -125,7 +125,7 @@ describe('words', () => {
       { depth: 15, lines: [{ cp: -500, pv: ['c5a3'] }] },
     ]
     const [g] = gradeGame({ startFen, moves: ['c1a3'] }, evals, {}).moves
-    const text = attemptText({ stage: 'right', grade: 'best' }, g, evals[0], evals[1], 'You')
+    const text = attemptText({ stage: 'right', grade: 'best' }, g, evals[0], evals[1], 'w')
     expect(text).toContain('After Ba3, Bxa3')
     expect(text).not.toContain('Now')
     expect(taskKey(g)).toBeTruthy()

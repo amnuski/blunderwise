@@ -1,10 +1,11 @@
 import { Chess, type Move } from 'chess.js'
 import { gameOver } from './engine'
-import { consequence, explain, sideName, standing } from './explain'
+import { consequence, explain, standing } from './explain'
 import { evalChance, moveLoss, type GradedMove, type Report } from './grade'
 import { GRADES } from './grades'
 import { PIECE_NAME } from './material'
 import type { Eval, Grade, SavedReview, Side } from './types'
+import { compare, inside, lossText, subject } from './why'
 
 /** The moves worth another go: each cost at least a tenth of the winning chances. */
 export const practiceMoves = (report: Report, side: Side): GradedMove[] =>
@@ -67,22 +68,24 @@ export function topResult(attempt: Move, prev: Eval): Eval | undefined {
   }
 }
 
-/** What the coach says. `prev` and `next` are the evaluations around the move from the game. */
-export function attemptText(a: Attempt, g: GradedMove, prev: Eval, next: Eval, who: string): string {
+/** What the coach says. `prev` and `next` are the evaluations around the move from the game, `me` the reader's side. */
+export function attemptText(a: Attempt, g: GradedMove, prev: Eval, next: Eval, me?: Side): string {
   const label = GRADES[g.grade].label.toLowerCase()
-  const why = () => `Why ${g.move.san} was a ${label}: ${explain(g, prev, next, true)}`
+  const why = () => `Why ${g.move.san} was a ${label}: ${explain(g, prev, next, { me, offBoard: true })}`
   switch (a.stage) {
     case 'ask':
       return a.hint
         ? `Hint: look at the ${PIECE_NAME[g.better!.piece]} on ${g.better!.from}.`
-        : `${who} played ${g.move.san} here, a ${label}. Find something better.`
+        : `${subject(g.side, me)} played ${g.move.san} here, a ${label}. Find something better.`
     case 'checking':
       return 'Checking your move…'
     case 'wrong': {
       if (a.attempt!.lan === g.move.lan) return "That's the move from the game. Look for something else."
       const chance = evalChance(a.after!)
-      return consequence(a.attempt!, a.after!) ?? (a.after!.over ? 'That ends the game in a draw.'
-        : `It leaves ${sideName(g.side)} ${standing(g.side === 'w' ? chance : 100 - chance)}, and there is better.`)
+      const { lost } = compare(a.attempt!, a.after!.lines[0]?.pv ?? [], prev.lines[0].pv, g.prior)
+      if (lost && lost.path.length > 1) return lossText(lost, 'Now', me)
+      return consequence(a.attempt!, a.after!, { me }) ?? (a.after!.over ? 'That ends the game in a draw.'
+        : `It leaves ${inside(g.side, me)} ${standing(g.side === 'w' ? chance : 100 - chance)}. There is a better move.`)
     }
     case 'right':
       return `${a.grade === 'best' ? "That's the best move." : `That works well. The engine's favourite is ${g.better!.san}.`} ${why()}`
