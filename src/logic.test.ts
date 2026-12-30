@@ -5,6 +5,7 @@ import { engineCount, goCommand, parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
 import { accuracyOf, bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { iconOf } from './grades'
+import { idea, plan, tactic } from './ideas'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
 import { gameUrl, lichessGameId, parseGame } from './sources'
@@ -103,7 +104,7 @@ describe('tricky moves', () => {
   const liver = 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6' // Nxf7 offers the knight
 
   it('rewards a threat or a sacrifice that only one reply answers', () => {
-    expect(grade(mate, 'd1d5', 'g8h6', 300)).toEqual({ grade: 'tricky', text: 'Makes a threat, and only Nh6 answers it well. a3 was more precise.' })
+    expect(grade(mate, 'd1d5', 'g8h6', 300)).toEqual({ grade: 'tricky', text: 'Threatens checkmate with Qxf7, and only Nh6 answers it well. a3 was more precise.' })
     expect(grade(liver, 'g5f7', 'd8f6', 300)).toEqual({ grade: 'tricky', text: 'Offers the knight on f7, and only Qf6 answers it well. a3 was more precise.' })
   })
   it('needs a real problem for the opponent', () => {
@@ -170,6 +171,7 @@ describe('auto-play', () => {
   it('lingers on moves worth reading about, within limits', () => {
     expect(silentDelay('book', 'x'.repeat(200), 1)).toBe(1500)
     expect(silentDelay('blunder', 'x'.repeat(80), 1)).toBe(5200)
+    expect(['x'.repeat(10), 'x'.repeat(50), 'x'.repeat(300)].map((t) => silentDelay('best', t, 1))).toEqual([1800, 2700, 4500])
     expect(silentDelay('blunder', 'Checkmate.', 1)).toBe(3000)
     expect(silentDelay('mistake', 'x'.repeat(900), 1)).toBe(8000)
     expect(silentDelay('blunder', 'x'.repeat(80), 2)).toBe(2600)
@@ -288,5 +290,58 @@ describe('time per move', () => {
     expect(timeAdvice(5, 0, 0)).toBe("Time wasn't the problem: none of your 5 mistakes were rushed or made in time trouble.")
     expect(timeAdvice(5, 2, 1)).toMatch(/^2 of your 5 mistakes were played in a hurry/)
     expect(timeAdvice(1, 0, 1)).toMatch(/^Your one mistake was made when time was nearly out/)
+  })
+})
+
+describe('what a move does', () => {
+  const does = (fen: string, san: string, line?: string[]) => idea(play(fen, san), undefined, line)
+  const hits = (fen: string, san: string) => tactic(play(fen, san))
+
+  it('sees forks, but not when the forking piece just gets taken', () => {
+    expect(hits('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'Nc7+')).toBe('forks the king and the rook')
+    expect(hits('r2qk3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'Nc7+')).toBeNull() // the queen takes it
+    expect(hits('4k3/8/8/2r1r3/8/8/3P4/6K1 w - - 0 1', 'd4')).toBe('forks both rooks')
+    expect(hits('4k3/4p3/1n1n4/8/8/8/2R5/4K3 w - - 0 1', 'Rc6')).toBe('attacks the knight on b6') // d6 is guarded
+  })
+  it('sees pins and skewers', () => {
+    expect(hits('4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1', 'Bb5')).toBe('pins the knight on c6 to the king')
+    expect(hits('4k3/8/p1n5/8/8/8/8/4KB2 w - - 0 1', 'Bb5')).toBeNull() // the pawn takes it
+    expect(hits('r7/8/8/3k4/8/8/8/4KB2 w - - 0 1', 'Bg2+')).toBe('skewers the king and the rook behind it')
+    expect(hits('3qk3/8/5n2/8/8/8/8/2B1K3 w - - 0 1', 'Bg5')).toBe('pins the knight on f6 to the queen')
+  })
+  it('sees other threats', () => {
+    expect(hits('6k1/5ppp/8/8/8/8/8/K6R w - - 0 1', 'Re1')).toBe('threatens checkmate with Re8')
+    expect(hits('4k3/8/8/8/8/4N3/8/K3R3 w - - 0 1', 'Nc4+')).toBe('gives a discovered check')
+    expect(hits('4k3/8/8/4p3/8/8/3P4/2B1K3 w - - 0 1', 'Ke2')).toBeNull()
+  })
+  it('describes captures by what they really win', () => {
+    expect(does('4k3/8/8/3n4/8/8/3Q4/4K3 w - - 0 1', 'Qxd5')).toBe('takes the knight on d5 for free')
+    expect(does('4k3/8/2p5/3n4/8/1B6/8/4K3 w - - 0 1', 'Bxd5', ['c6d5'])).toBe('trades the bishop for the knight')
+  })
+  it('describes safety', () => {
+    expect(does('4k3/8/8/8/8/2b5/8/R3K3 w - - 0 1', 'Kf1')).toBe('steps out of check')
+    expect(does('4k3/8/8/8/1p6/2N5/8/4K3 w - - 0 1', 'Ne4')).toBe('moves the knight out of danger')
+    expect(does('4k3/8/8/8/4P2r/8/3N4/4K3 w - - 0 1', 'Kd1')).toBeNull()
+  })
+  it('describes the opening', () => {
+    expect(does(START, 'e4')).toBe('takes space in the center and opens lines for the pieces behind it')
+    expect(does('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'Nf3')).toMatch(/^develops the knight and attacks the pawn on e5$/)
+    expect(does('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 'Be2')).toBe('develops the bishop and clears the way to castle')
+    expect(does('4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'O-O')).toMatch(/^castles/)
+  })
+  it('describes endgames, and says what a quiet move prepares', () => {
+    expect(does('4k3/8/8/P7/8/8/8/4K3 w - - 0 1', 'a6')).toBe('pushes a passed pawn, now 2 steps from promoting')
+    expect(does('6k1/p7/8/8/8/8/P7/6K1 w - - 0 40', 'Kf2')).toMatch(/^brings the king toward the center/)
+    expect(plan(play('4k3/p7/8/8/8/8/P7/R3K3 w Q - 0 1', 'a3'), ['e8e7', 'e1c1'])).toBe('prepares to castle')
+    expect(plan(play(START, 'a3'), ['e7e5'])).toBeNull()
+  })
+  it('explains good moves and the point of the better one', () => {
+    const fen = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
+    const explained = (uci: string, reply: string, cp: number) => {
+      const e = [at({ cp: 500, pv: ['d5c7', 'e8d7'] }, { cp: 0, pv: ['e1e2'] }), at({ cp, pv: [reply, 'e1e2'] }, { cp, pv: ['e8d8'] })]
+      return explain(gradeGame({ startFen: fen, moves: [uci] }, e, {}).moves[0], e[0], e[1])
+    }
+    expect(explained('d5c7', 'e8d7', 500)).toMatch(/^Forks the king and the rook\./)
+    expect(explained('e1f1', 'a8a1', 0)).toContain('Nc7+ was better: it forks the king and the rook.')
   })
 })

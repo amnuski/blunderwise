@@ -61,6 +61,8 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   let playTimer: ReturnType<typeof setTimeout> | undefined
   let letSleep: (() => void) | undefined
   let lastRead = ''
+  /** Explanations already worked out: each is both shown and read aloud. */
+  const words = new WeakMap<GradedMove, string>()
   let depthUsed = saved?.depth ?? prefs().depth
   let live: Eval | undefined
   let liveEngine: Engine | undefined
@@ -154,9 +156,12 @@ export function reviewView(game: Game, saved?: SavedReview): View {
 
   /** Why the move got its grade, and whether the clock had something to do with it. */
   function coachWords(g: GradedMove): string {
-    const text = explain(g, evals[g.ply - 1]!, evals[g.ply]!)
+    const known = words.get(g)
+    if (known) return known
     const fault = faultOf(g)
-    return fault ? `${text} ${faultText(fault, times![g.ply - 1]!)}` : text
+    const text = explain(g, evals[g.ply - 1]!, evals[g.ply]!) + (fault ? ` ${faultText(fault, times![g.ply - 1]!)}` : '')
+    words.set(g, text)
+    return text
   }
   const faultOf = (g: GradedMove) => (times && pace ? timeFault(g, times[g.ply - 1], pace) : undefined)
 

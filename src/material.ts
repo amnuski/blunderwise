@@ -8,13 +8,19 @@ export const PIECE_NAME: Record<PieceSymbol, string> = {
 const taken = (m: Move) =>
   (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 1 : 0)
 
+/** Legal captures on one square. Asking only the pieces that reach it is many times faster. */
+export const capturesOn = (chess: Chess, square: Square): Move[] =>
+  chess.attackers(square, chess.turn())
+    .flatMap((from) => chess.moves({ square: from, verbose: true }))
+    .filter((m) => m.to === square && m.captured)
+
 /**
  * Static exchange evaluation: what the side to move nets by starting a capture
  * sequence on one square, with both sides free to stop. Uses legal moves, so
  * pins and checks are respected.
  */
 export function exchange(chess: Chess, square: Square): number {
-  const captures = chess.moves({ verbose: true }).filter((m) => m.to === square && m.captured)
+  const captures = capturesOn(chess, square)
   if (!captures.length) return 0
   const cheapest = captures.reduce((a, b) => (VALUE[b.piece] < VALUE[a.piece] ? b : a))
   chess.move(cheapest)
