@@ -43,8 +43,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const { origin, pathname } = new URL(request.url)
-  // Lists of games and the visitor counter always need the internet.
-  if (request.method !== 'GET' || origin !== location.origin || /^\/(api|_vercel)\//.test(pathname)) return
+  // Lists of games, signing in and the visitor counter always need the internet.
+  if (request.method !== 'GET' || origin !== location.origin || /^\/(api|_vercel|__)\//.test(pathname)) return
 
   if (request.mode === 'navigate') {
     if (pathname !== '/') return

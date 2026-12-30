@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import {
   browserLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth,
-  signInWithPopup, signOut,
+  signInWithPopup, signInWithRedirect, signOut,
 } from 'firebase/auth'
 import {
   collection, doc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, startAfter,
@@ -11,16 +11,24 @@ import type { Cloud, Entry } from './sync'
 
 // Loaded only for people who sign in. These values aren't secret: they say which project to talk to.
 // What an account may read and write is decided by the rules in firestore.rules.
+/**
+ * The live site goes to Google and back in the same tab, because some browsers block a sign-in window even
+ * when told not to. That needs Firebase's sign-in pages on our own address (see vercel.json), and that
+ * address among the authorised redirect URIs in Google Cloud. Anywhere else, a window is used.
+ */
+const HOME = 'blunderwise.vercel.app'
+const sameTab = location.host === HOME
+
 const app = initializeApp({
   apiKey: 'AIzaSyDzxv5zBTQjBnXJMFq9TXKTUV2MTvzDW18',
-  authDomain: 'blunderwise.firebaseapp.com',
+  authDomain: sameTab ? HOME : 'blunderwise.firebaseapp.com',
   projectId: 'blunderwise',
   appId: '1:25110207910:web:ec63bbeb54e4a7fe618367',
 })
 /**
  * Firebase loads a helper page before it can open the sign-in window. Left alone, phones load it on every
  * visit, and computers only after the click, when on a slow connection the browser blocks a window that
- * comes too late. So it's loaded when the sign-in button is about to show, and never otherwise.
+ * comes too late. So it's loaded when a button that opens a window is about to show, and never otherwise.
  * `_initialize` and `_shouldInitProactively` aren't official: check signing in after updating Firebase.
  */
 class Helper extends (browserPopupRedirectResolver as unknown as new () => { _initialize(a: unknown): Promise<unknown> }) {
@@ -30,8 +38,9 @@ const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
   popupRedirectResolver: Helper as unknown as typeof browserPopupRedirectResolver,
 })
-export const readyToSignIn = () =>
-  (auth as unknown as { _popupRedirectResolver: Helper })._popupRedirectResolver._initialize(auth)
+export const readyToSignIn = async () => {
+  if (!sameTab) await (auth as unknown as { _popupRedirectResolver: Helper })._popupRedirectResolver._initialize(auth)
+}
 const db = getFirestore(app)
 
 const PAGE = 25
@@ -42,11 +51,11 @@ export async function account(): Promise<{ uid: string; email: string } | null> 
   return user && { uid: user.uid, email: user.email ?? 'your Google account' }
 }
 
-/** Has to be called straight from a click, or the browser blocks the window. */
+/** Has to be called straight from a click, or the browser blocks the window. On the live site it leaves the page. */
 export const signIn = () => {
   const google = new GoogleAuthProvider()
   google.setCustomParameters({ prompt: 'select_account' })
-  return signInWithPopup(auth, google)
+  return sameTab ? signInWithRedirect(auth, google) : signInWithPopup(auth, google)
 }
 export const leaveAccount = () => signOut(auth)
 

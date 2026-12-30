@@ -22,7 +22,10 @@ export function syncView(): View {
       const cloud = await import('./cloud')
       const user = await cloud.account()
       if (gone) return
-      if (user && loadSync()) return signedIn(user)
+      if (user) {
+        if (!loadSync()) void sync() // just back from signing in at Google
+        return signedIn(user)
+      }
       await cloud.readyToSignIn()
       if (!gone) signedOut(cloud)
     } catch (e) {
