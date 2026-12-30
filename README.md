@@ -77,7 +77,8 @@ dashboard. It uses no cookies and is not loaded by `npm run dev`.
 `src/sync.ts` keeps signed-in devices the same, `src/cloud.ts` talks to Firebase (Google sign-in and
 Firestore), and `#/sync` is the page for it. Firebase is downloaded only by people who use it. Each
 review is stored as in a share link. A deleted review leaves a note online, so other devices delete it
-too. Who may sync is decided by `firestore.rules`, which has to be pasted into the Firebase console.
+too. `firestore.rules` lets people reach only their own reviews. After changing it, paste it into the
+Firebase console: pushing doesn't update it there. `#/privacy` says what is stored, so keep it true.
 
 ## Licence
 

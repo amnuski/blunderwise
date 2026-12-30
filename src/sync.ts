@@ -15,6 +15,8 @@ export interface Cloud {
 /** Looking at everything now and then catches anything the "what changed" list may have missed. */
 const FULL = 7 * 24 * 3600_000
 const BATCH = 25
+/** The same limit as in firestore.rules, which would refuse the whole batch. */
+const MAX = 20_000
 
 /** Changes the notes about syncing. They are read again every time, because the user may delete a review meanwhile. */
 function note(uid: string, change: (s: SyncState) => void): SyncState {
@@ -76,11 +78,12 @@ export async function syncWith(cloud: Cloud, progress: (text: string) => void = 
     const entries = queue.slice(i, i + BATCH).flatMap((item): Entry[] => {
       if (typeof item === 'string') return [{ id: item, depth: 0, savedAt: 0, deleted: true }]
       try {
-        return [{ id: item.id, depth: item.depth, savedAt: item.savedAt, packed: pack(item) }]
+        const packed = pack(item)
+        if (packed.length < MAX) return [{ id: item.id, depth: item.depth, savedAt: item.savedAt, packed }]
       } catch (e) {
-        console.error(e) // far too long to send; it stays on this device
-        return []
+        console.error(e)
       }
+      return [] // far too long to send; it stays on this device
     })
     if (entries.length) await cloud.write(entries)
     note(uid, (s) => {
@@ -132,7 +135,9 @@ export function problemText(e: unknown): string {
   const code = (e as { code?: string }).code ?? (e as Error).message ?? ''
   if (code === 'signed-out') return 'You were signed out. Sign in again to keep syncing.'
   if (code === 'full') return 'This browser is out of space. Delete some reviews you no longer need.'
-  if (/permission-denied/.test(code)) return "This account isn't allowed to sync yet."
+  if (/permission-denied/.test(code)) return 'Syncing was refused. Sign out and sign in again.'
+  if (/admin-restricted|operation-not-allowed/.test(code)) return 'New accounts are turned off at the moment.'
+  if (/user-mismatch/.test(code)) return 'That is a different Google account. Choose the one you are signed in with here.'
   if (/resource-exhausted/.test(code)) return "Today's free limit is used up. Syncing goes on tomorrow."
   if (/popup-blocked/.test(code)) return 'Your browser blocked the sign-in window. Try once more. If it happens again, allow pop-ups for this site.'
   if (!navigator.onLine || /unavailable|network|fetch|import|deadline/i.test(code)) return "Can't reach the internet. Your reviews are safe here and will sync later."
@@ -184,10 +189,16 @@ export function startSync() {
   soon(500)
 }
 
-/** Forgets the account on this device. Saved reviews stay. */
-export async function leave() {
+/** Stops syncing on this device, and waits for anything still on its way. Saved reviews stay. */
+export async function stopSync() {
   clearTimeout(timer)
   saveSync(null)
+  await running
   tell('off', '')
+}
+
+/** Forgets the account on this device. */
+export async function leave() {
+  await stopSync()
   await (await import('./cloud')).leaveAccount()
 }

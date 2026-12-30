@@ -145,6 +145,7 @@ button { cursor: pointer; }
 .licences { max-width: 720px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px; }
 .licences h1 { margin-bottom: 14px; }
 .licences h2 { margin: 32px 0 6px; }
+.licences .plain li { display: list-item; margin-left: 20px; padding: 4px 0; border: 0; list-style: disc; }
 .sync-page .home-intro { margin-bottom: 20px; }
 .sync-body > * + * { margin-top: 16px; }
 .sync-body .message:empty { margin: 0; }
@@ -170,6 +171,8 @@ button { cursor: pointer; }
 .recent-meta { grid-column: 1 / -1; font-size: 0.875rem; }
 .backup { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .backup .row { margin-top: 10px; }
+.backup .sync-line { margin-top: 14px; }
+.backup .sync-line a { display: inline; padding: 0; color: var(--accent); text-decoration: underline; }
 
 /* ---- Review ---- */
 .review {

@@ -180,7 +180,7 @@ export function homeView(notice?: string): View {
         h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
         h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
     recent.el,
-    h('footer', { className: 'home-footer muted' }, `${COPYRIGHT}. Free software under the GPL. `, h('a', { href: '#/licences' }, 'Licences')))
+    h('footer', { className: 'home-footer muted' }, `${COPYRIGHT}. Free software under the GPL. `, h('a', { href: '#/licences' }, 'Licences'), ' · ', h('a', { href: '#/privacy' }, 'Privacy')))
   pick(prefs().tab)
   return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; recent.stop(); removeEventListener('pointermove', track) } }
 }
@@ -307,13 +307,13 @@ function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void
   fill()
   summarise()
 
-  // Only on devices that are signed in.
   const syncWords = h('span')
-  const syncLine = h('p', { className: 'muted' }, syncWords, ' ', h('a', { href: '#/sync' }, 'Sync'))
+  const syncLink = h('a', { href: '#/sync' })
+  const syncLine = h('p', { className: 'muted sync-line' }, syncWords, ' ', syncLink)
   let seen: number | undefined
   const stop = onStatus((s) => {
-    syncLine.hidden = !loadSync()
-    syncWords.textContent = s.kind === 'ok' ? 'Reviews are up to date.' : s.text
+    syncLink.textContent = loadSync() ? 'Sync settings' : 'Sync your devices'
+    syncWords.textContent = !loadSync() ? 'Or sign in and it happens by itself.' : s.kind === 'ok' ? 'Reviews are up to date.' : s.text
     if (seen !== undefined && s.arrived !== seen) reload()
     seen = s.arrived
   })

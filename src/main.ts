@@ -8,6 +8,7 @@ import { inject } from '@vercel/analytics'
 import { h, svg } from './dom'
 import { homeView } from './home'
 import { licencesView } from './licences'
+import { privacyView } from './privacy'
 import { progressView } from './progressview'
 import { reviewView } from './review'
 import { unpack } from './share'
@@ -55,6 +56,7 @@ function route() {
   const game = id ? pending(id) ?? findReview(id) : null
   view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView()
     : location.hash === '#/sync' ? syncView()
+    : location.hash === '#/privacy' ? privacyView()
     : shared ? reviewView({ ...shared, me: undefined }, { ...shared, me: undefined }, { bottom: shared.me ?? 'w' })
     : game ? reviewView(game, findReview(game.id))
     : homeView(packed !== undefined ? "That link is damaged or incomplete, so the review can't be opened. Ask for it to be sent again."

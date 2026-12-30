@@ -2,7 +2,13 @@ import { h } from './dom'
 import type { View } from './main'
 import { owl } from './owl'
 import { loadSync, reviews } from './store'
-import { leave, onStatus, problemText, sync, type Status } from './sync'
+import { leave, onStatus, problemText, stopSync, sync, type Status } from './sync'
+
+/** Set while going to Google and back on the way to deleting the account. */
+const DELETING = 'blunderwise:deleting'
+const privacy = () => h('a', { href: '#/privacy' }, 'What is stored and why')
+
+type Cloud = typeof import('./cloud')
 
 export function syncView(): View {
   const bird = owl()
@@ -23,18 +29,22 @@ export function syncView(): View {
       const user = await cloud.account()
       if (gone) return
       if (user) {
+        const deleting = sessionStorage.getItem(DELETING)
+        sessionStorage.removeItem(DELETING)
+        if (deleting) return confirmDeletion(cloud, user)
         if (!loadSync()) void sync() // just back from signing in at Google
         return signedIn(user)
       }
+      const wentWrong = await cloud.checkReturn().then(() => '', problemText)
       await cloud.readyToSignIn()
-      if (!gone) signedOut(cloud)
+      if (!gone) signedOut(cloud, wentWrong)
     } catch (e) {
       if (!gone) problem(problemText(e))
     }
   }
 
-  function signedOut(cloud: typeof import('./cloud')) {
-    const note = h('p', { className: 'message error', role: 'alert' })
+  function signedOut(cloud: Cloud, wentWrong = '') {
+    const note = h('p', { className: 'message error', role: 'alert' }, wentWrong)
     const button = h('button', { type: 'button', className: 'button', onclick: async () => {
       note.textContent = ''
       button.disabled = true
@@ -53,28 +63,76 @@ export function syncView(): View {
     body.replaceChildren(
       h('p', {}, 'Sign in and your reviews appear on every device where you use the same Google account.'),
       h('div', { className: 'row' }, button), note,
-      h('p', { className: 'muted' }, 'Your reviews, name and email address are then stored online with Google Firebase. Without signing in, nothing changes and your reviews stay on this device.'))
+      h('p', { className: 'muted' }, 'Your reviews, name and email address are then stored online with Google Firebase. Without signing in, nothing changes and your reviews stay on this device. ', privacy(), '.'))
   }
 
   function signedIn(user: { uid: string; email: string }) {
     const words = h('p', { role: 'status' })
-    const id = h('p', { className: 'muted' })
     const now = h('button', { type: 'button', className: 'button', onclick: () => void sync() }, 'Sync now')
     const show = (s: Status) => {
       const count = reviews().length
       words.textContent = s.kind === 'ok' ? `${count} ${count === 1 ? 'review is' : 'reviews are'} up to date on this device.` : s.text
       words.className = s.kind === 'problem' ? 'message error' : ''
       now.disabled = s.kind === 'busy'
-      id.textContent = /allowed/.test(s.text) ? `Account ID: ${user.uid}` : ''
-      id.hidden = !id.textContent
     }
     body.replaceChildren(
-      h('p', {}, 'Signed in as ', h('b', {}, user.email)), words, id,
+      h('p', {}, 'Signed in as ', h('b', {}, user.email)), words,
       h('div', { className: 'row' }, now,
         h('button', { type: 'button', className: 'button quiet', onclick: async () => { await leave().catch(console.error); open() } }, 'Sign out')),
-      h('p', { className: 'muted' }, 'Syncing happens by itself. Deleting a review deletes it on all your devices. Signing out leaves the reviews on this device.'))
+      h('p', { className: 'muted' }, 'Syncing happens by itself. Deleting a review deletes it on all your devices. Signing out leaves the reviews on this device. ', privacy(), '.'),
+      h('p', {}, h('button', { type: 'button', className: 'text-button', onclick: async () => confirmDeletion(await import('./cloud'), user) }, 'Delete account')))
     stop()
     stop = onStatus(show)
+  }
+
+  function confirmDeletion(cloud: Cloud, user: { uid: string; email: string }) {
+    stop()
+    const note = h('p', { className: 'message error', role: 'alert' })
+    const keep = h('button', { type: 'button', className: 'button quiet', onclick: open }, 'Keep my account')
+    const act = (label: string, job: () => Promise<unknown>) => {
+      const button = h('button', { type: 'button', className: 'button', onclick: async () => {
+        note.textContent = ''
+        button.disabled = keep.disabled = true
+        try {
+          await job()
+        } catch (e) {
+          if (!/popup-closed|cancelled-popup/.test((e as { code?: string }).code ?? '')) note.textContent = problemText(e)
+        }
+        button.disabled = keep.disabled = false
+      } }, label)
+      return button
+    }
+    const remove = act('Delete my account', async () => {
+      if (!(await cloud.signedInRecently())) {
+        await cloud.readyToSignIn()
+        words.textContent = 'To be sure it is you, sign in once more. Then you can delete the account.'
+        return remove.replaceWith(again)
+      }
+      words.textContent = 'Deleting…'
+      await stopSync()
+      try {
+        await cloud.deleteAccount()
+      } catch (e) {
+        console.error(e)
+        words.textContent = ''
+        note.textContent = "Not everything is deleted yet. Check your connection and try again."
+        return
+      }
+      if (gone) return
+      body.replaceChildren(h('p', { role: 'status' }, 'Your account and everything stored online are deleted. The reviews on this device are still here.'),
+        h('p', {}, h('a', { href: '#/' }, 'Back to the home page')))
+    })
+    const again = act('Sign in again', async () => {
+      sessionStorage.setItem(DELETING, '1') // for coming back from Google in the same tab
+      try {
+        await cloud.signInAgain()
+      } finally {
+        sessionStorage.removeItem(DELETING)
+      }
+      confirmDeletion(cloud, user)
+    })
+    const words = h('p', {}, 'This deletes the account ', h('b', {}, user.email), ' and all its reviews online, for good. Reviews already on your devices stay there.')
+    body.replaceChildren(h('h2', {}, 'Delete your account?'), words, note, h('div', { className: 'row' }, remove, keep))
   }
 
   open()

@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app'
 import {
-  browserLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth,
-  signInWithPopup, signInWithRedirect, signOut,
+  browserLocalPersistence, browserPopupRedirectResolver, deleteUser, getRedirectResult, GoogleAuthProvider,
+  indexedDBLocalPersistence, initializeAuth, reauthenticateWithPopup, reauthenticateWithRedirect, signInWithPopup,
+  signInWithRedirect, signOut,
 } from 'firebase/auth'
 import {
   collection, doc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, startAfter,
@@ -58,6 +59,33 @@ export const signIn = () => {
   return sameTab ? signInWithRedirect(auth, google) : signInWithPopup(auth, google)
 }
 export const leaveAccount = () => signOut(auth)
+/** Throws what went wrong at Google, when just back from there. */
+export const checkReturn = () => getRedirectResult(auth)
+
+/** Google wants a recent sign-in, at most five minutes old, before an account can be deleted. */
+export async function signedInRecently(): Promise<boolean> {
+  const { authTime, issuedAtTime } = await auth.currentUser!.getIdTokenResult(true)
+  return Date.parse(issuedAtTime) - Date.parse(authTime) < 4 * 60_000
+}
+export const signInAgain = () => {
+  const user = auth.currentUser!
+  const google = new GoogleAuthProvider()
+  if (user.email) google.setCustomParameters({ login_hint: user.email })
+  return sameTab ? reauthenticateWithRedirect(user, google) : reauthenticateWithPopup(user, google)
+}
+/** The reviews go first: without the account, nobody could reach them any more. */
+export async function deleteAccount() {
+  const user = auth.currentUser!
+  const list = collection(db, 'users', user.uid, 'reviews')
+  for (;;) {
+    const { docs } = await getDocs(query(list, limit(200)))
+    if (!docs.length) break
+    const batch = writeBatch(db)
+    docs.forEach((d) => batch.delete(d.ref))
+    await batch.commit()
+  }
+  await deleteUser(user)
+}
 
 export async function connect(): Promise<Cloud | null> {
   const user = await account()
