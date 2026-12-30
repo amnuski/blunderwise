@@ -17,7 +17,8 @@
     "@fontsource-variable/red-hat-text": "^6.0.0",
     "@lichess-org/chessground": "^10.5.0",
     "@vercel/analytics": "^2.0.1",
-    "chess.js": "^1.4.0"
+    "chess.js": "^1.4.0",
+    "firebase": "^13.5.1"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

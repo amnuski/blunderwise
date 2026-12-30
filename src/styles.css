@@ -145,6 +145,9 @@ button { cursor: pointer; }
 .licences { max-width: 720px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px; }
 .licences h1 { margin-bottom: 14px; }
 .licences h2 { margin: 32px 0 6px; }
+.sync-page .home-intro { margin-bottom: 20px; }
+.sync-body > * + * { margin-top: 16px; }
+.sync-body .message:empty { margin: 0; }
 .licences h2 + p { margin-bottom: 12px; }
 .licences ul { margin-bottom: 28px; }
 .licences li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-top: 1px solid var(--line); }

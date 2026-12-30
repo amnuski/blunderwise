@@ -30,6 +30,10 @@ const CREDITS: Credit[] = [
     licence: 'CC0, public domain', source: 'https://github.com/lichess-org/chess-openings',
   },
   {
+    name: 'Firebase', use: 'Sign-in and syncing, by Google. Loaded only if you use them',
+    licence: 'Apache 2.0', text: 'licences/firebase.txt', source: 'https://github.com/firebase/firebase-js-sdk',
+  },
+  {
     name: 'Vercel Web Analytics', use: 'Counts visits anonymously, without cookies',
     licence: 'MIT', text: 'licences/vercel-analytics.txt', source: 'https://github.com/vercel/analytics',
   },

@@ -72,6 +72,13 @@ works, including Lichess and pasted games.
 Visits are counted by Vercel Web Analytics once you press Enable under Analytics in the Vercel
 dashboard. It uses no cookies and is not loaded by `npm run dev`.
 
+## Syncing
+
+`src/sync.ts` keeps signed-in devices the same, `src/cloud.ts` talks to Firebase (Google sign-in and
+Firestore), and `#/sync` is the page for it. Firebase is downloaded only by people who use it. Each
+review is stored as in a share link. A deleted review leaves a note online, so other devices delete it
+too. Who may sync is decided by `firestore.rules`, which has to be pasted into the Firebase console.
+
 ## Licence
 
 Copyright © 2026 amnuski. Stockfish, Chessground and the other parts listed on the site's Licences

@@ -11,6 +11,8 @@ import { licencesView } from './licences'
 import { progressView } from './progressview'
 import { reviewView } from './review'
 import { unpack } from './share'
+import { startSync } from './sync'
+import { syncView } from './syncview'
 import { findReview, pending, prefs, setPrefs } from './store'
 
 export interface View { el: HTMLElement; title: string; destroy?: () => void }
@@ -52,12 +54,13 @@ function route() {
   const id = /^#\/review\/(\w+)$/.exec(location.hash)?.[1]
   const game = id ? pending(id) ?? findReview(id) : null
   view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView()
+    : location.hash === '#/sync' ? syncView()
     : shared ? reviewView({ ...shared, me: undefined }, { ...shared, me: undefined }, { bottom: shared.me ?? 'w' })
     : game ? reviewView(game, findReview(game.id))
     : homeView(packed !== undefined ? "That link is damaged or incomplete, so the review can't be opened. Ask for it to be sent again."
       : id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
   const onProgress = location.hash === '#/progress'
-  newReview.hidden = !game && !shared && !onProgress
+  newReview.hidden = !game && !shared && !onProgress && location.hash !== '#/sync'
   newReview.textContent = game || shared ? 'Review another game' : 'Review a game'
   progressLink.hidden = onProgress
   document.title = view.title
@@ -66,6 +69,7 @@ function route() {
 }
 addEventListener('hashchange', route)
 route()
+startSync()
 
 // Counts visits on the live site only. The part after # is dropped, so no review's address is sent.
 if (import.meta.env.PROD) inject({ beforeSend: (event) => ({ ...event, url: event.url.split('#')[0] }) })

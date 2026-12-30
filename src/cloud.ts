@@ -1,0 +1,67 @@
+import { initializeApp } from 'firebase/app'
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth'
+import {
+  collection, doc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, startAfter,
+  Timestamp, where, writeBatch, type QueryConstraint,
+} from 'firebase/firestore/lite'
+import type { Cloud, Entry } from './sync'
+
+// Loaded only for people who sign in. These values aren't secret: they say which project to talk to.
+// What an account may read and write is decided by the rules in firestore.rules.
+const app = initializeApp({
+  apiKey: 'AIzaSyDzxv5zBTQjBnXJMFq9TXKTUV2MTvzDW18',
+  authDomain: 'blunderwise.firebaseapp.com',
+  projectId: 'blunderwise',
+  appId: '1:25110207910:web:ec63bbeb54e4a7fe618367',
+})
+const auth = getAuth(app)
+const db = getFirestore(app)
+
+const PAGE = 25
+
+export async function account(): Promise<{ uid: string; email: string } | null> {
+  await auth.authStateReady()
+  const user = auth.currentUser
+  return user && { uid: user.uid, email: user.email ?? 'your Google account' }
+}
+
+/** Has to be called straight from a click, or the browser blocks the window. */
+export const signIn = () => {
+  const google = new GoogleAuthProvider()
+  google.setCustomParameters({ prompt: 'select_account' })
+  return signInWithPopup(auth, google)
+}
+export const leaveAccount = () => signOut(auth)
+
+export async function connect(): Promise<Cloud | null> {
+  const user = await account()
+  if (!user) return null
+  const list = collection(db, 'users', user.uid, 'reviews')
+  return {
+    uid: user.uid,
+    async *changes(cursor) {
+      const [seconds, nanos] = cursor?.split('.').map(Number) ?? []
+      let from: QueryConstraint[] = cursor ? [where('updated', '>', new Timestamp(seconds, nanos))] : []
+      for (;;) {
+        const { docs } = await getDocs(query(list, orderBy('updated'), ...from, limit(PAGE)))
+        if (!docs.length) return
+        const last: Timestamp = docs.at(-1)!.get('updated')
+        yield {
+          entries: docs.map((d): Entry => {
+            const { depth, savedAt, packed, deleted } = d.data()
+            return { id: d.id, depth, savedAt, packed, deleted }
+          }),
+          cursor: `${last.seconds}.${last.nanoseconds}`,
+        }
+        if (docs.length < PAGE) return
+        // Reviews sent together share one time, so the next page starts after the last review, not after its time.
+        from = [startAfter(docs.at(-1)!)]
+      }
+    },
+    async write(entries) {
+      const batch = writeBatch(db)
+      for (const { id, ...rest } of entries) batch.set(doc(list, id), { ...rest, updated: serverTimestamp() })
+      await batch.commit()
+    },
+  }
+}

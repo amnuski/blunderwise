@@ -1,12 +1,13 @@
 import { h, svg } from './dom'
 import { COPYRIGHT } from './licences'
+import { onStatus } from './sync'
 import { owl } from './owl'
 import {
   chessComGames, gameUrl, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
   type GameListing, type Page,
 } from './sources'
 import { exportReviews, importReviews, type Imported } from './backup'
-import { deleteReview, keepSafe, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
+import { deleteReview, keepSafe, loadSync, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
 import { accuracyOf } from './grade'
 import type { Game, SavedReview } from './types'
 import type { View } from './main'
@@ -178,10 +179,10 @@ export function homeView(notice?: string): View {
       h('div', { className: 'card' },
         h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
         h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
-    recent,
+    recent.el,
     h('footer', { className: 'home-footer muted' }, `${COPYRIGHT}. Free software under the GPL. `, h('a', { href: '#/licences' }, 'Licences')))
   pick(prefs().tab)
-  return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; removeEventListener('pointermove', track) } }
+  return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; recent.stop(); removeEventListener('pointermove', track) } }
 }
 
 /** A tick with the accuracy of the player whose games are listed. */
@@ -195,7 +196,7 @@ function tick(r: SavedReview, g: GameListing): (Node | string)[] {
 }
 
 /** The list of saved reviews, with a way to delete them and to change your mind. */
-function savedReviews(onChange: () => void): HTMLElement {
+function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void } {
   const count = h('span', { className: 'muted' })
   const note = h('p', { className: 'muted' })
   const list = h('ul')
@@ -256,6 +257,14 @@ function savedReviews(onChange: () => void): HTMLElement {
   }
   more.onclick = fill
 
+  const reload = () => {
+    queue = reviews()
+    list.replaceChildren()
+    fill()
+    summarise()
+    onChange()
+  }
+
   const status = h('p', { className: 'message', role: 'status' })
   const say = (words: string, error = false) => {
     status.textContent = words
@@ -285,11 +294,7 @@ function savedReviews(onChange: () => void): HTMLElement {
         say(importWords(result), result.noRoom > 0)
         if (!result.added && !result.deeper) return
         keepSafe()
-        queue = reviews()
-        list.replaceChildren()
-        fill()
-        summarise()
-        onChange()
+        reload()
       } catch (e) {
         console.error(e)
         say("That file couldn't be read. Try again.", true)
@@ -301,11 +306,23 @@ function savedReviews(onChange: () => void): HTMLElement {
 
   fill()
   summarise()
-  return h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more,
+
+  // Only on devices that are signed in.
+  const syncWords = h('span')
+  const syncLine = h('p', { className: 'muted' }, syncWords, ' ', h('a', { href: '#/sync' }, 'Sync'))
+  let seen: number | undefined
+  const stop = onStatus((s) => {
+    syncLine.hidden = !loadSync()
+    syncWords.textContent = s.kind === 'ok' ? 'Reviews are up to date.' : s.text
+    if (seen !== undefined && s.arrived !== seen) reload()
+    seen = s.arrived
+  })
+  const el = h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more,
     h('div', { className: 'backup' },
       h('p', { className: 'muted' }, 'Export your reviews to keep a backup, or to import them on another device.'),
       h('div', { className: 'row' }, exportButton, file, h('label', { htmlFor: 'reviews-file', className: 'button quiet' }, 'Import reviews')),
-      status))
+      status, syncLine))
+  return { el, stop }
 }
 
 const reviewCount = (n: number) => `${n} review${n === 1 ? '' : 's'}`
