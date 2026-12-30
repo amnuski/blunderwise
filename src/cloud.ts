@@ -8,17 +8,11 @@ import {
   collection, doc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, startAfter,
   Timestamp, where, writeBatch, type QueryConstraint,
 } from 'firebase/firestore/lite'
+import { HOME, sameTab } from './site'
 import type { Cloud, Entry } from './sync'
 
 // Loaded only for people who sign in. These values aren't secret: they say which project to talk to.
 // What an account may read and write is decided by the rules in firestore.rules.
-/**
- * The live site goes to Google and back in the same tab, because some browsers block a sign-in window even
- * when told not to. That needs Firebase's sign-in pages on our own address (see vercel.json), and that
- * address among the authorised redirect URIs in Google Cloud. Anywhere else, a window is used.
- */
-const HOME = 'blunderwise.vercel.app'
-const sameTab = location.host === HOME
 
 const app = initializeApp({
   apiKey: 'AIzaSyDzxv5zBTQjBnXJMFq9TXKTUV2MTvzDW18',

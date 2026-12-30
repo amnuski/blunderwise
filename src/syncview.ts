@@ -1,11 +1,14 @@
 import { h, svg } from './dom'
 import type { View } from './main'
 import { owl } from './owl'
+import { sameTab } from './site'
 import { loadSync, reviews } from './store'
 import { leave, onStatus, problemText, stopSync, sync, type Status } from './sync'
 
 /** Set while going to Google and back on the way to deleting the account. */
 const DELETING = 'blunderwise:deleting'
+/** Set while going to Google and back to sign in. */
+const LEAVING = 'blunderwise:signing-in'
 /** Google asks sites to show its own logo and colours on this button. */
 const GOOGLE = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -27,10 +30,13 @@ export function syncView(): View {
   const problem = (text: string) => body.replaceChildren(h('p', { className: 'message error', role: 'alert' }, text),
     h('div', { className: 'row' }, h('button', { type: 'button', className: 'button', onclick: open }, 'Try again')))
 
-  /** The sign-in code is loaded before the button shows: a window that opens late gets blocked. */
+  /** Shows the sign-in button at once, unless this device is probably signed in or just back from Google. */
   async function open() {
     stop()
-    body.replaceChildren(h('p', { className: 'muted', role: 'status' }, 'One moment…'))
+    const wait = loadSync() || sessionStorage.getItem(DELETING) || sessionStorage.getItem(LEAVING)
+    sessionStorage.removeItem(LEAVING)
+    const early = wait ? undefined : signedOut()
+    if (wait) body.replaceChildren(h('p', { className: 'muted', role: 'status' }, 'One moment…'))
     try {
       const cloud = await import('./cloud')
       const user = await cloud.account()
@@ -44,18 +50,28 @@ export function syncView(): View {
       }
       const wentWrong = await cloud.checkReturn().then(() => '', problemText)
       await cloud.readyToSignIn()
-      if (!gone) signedOut(cloud, wentWrong)
+      if (!gone) (early ?? signedOut())(cloud, wentWrong)
     } catch (e) {
       if (!gone) problem(problemText(e))
     }
   }
 
-  function signedOut(cloud: Cloud, wentWrong = '') {
-    const note = h('p', { className: 'message error', role: 'alert' }, wentWrong)
+  /** Returns what to call once the sign-in code is loaded. */
+  function signedOut() {
+    let cloud: Cloud | undefined
+    let pressed = false
+    const note = h('p', { className: 'message error', role: 'alert' })
+    const label = h('span', {}, 'Sign in with Google')
     const button = h('button', { type: 'button', className: 'google-button', onclick: async () => {
       note.textContent = ''
       button.disabled = true
+      if (sameTab) label.textContent = 'Opening Google…'
+      if (!cloud) {
+        pressed = true
+        return
+      }
       try {
+        if (sameTab) sessionStorage.setItem(LEAVING, '1')
         await cloud.signIn()
         const done = sync()
         const user = await cloud.account()
@@ -65,12 +81,22 @@ export function syncView(): View {
         // Closing the window is a choice, not a problem.
         if (!/popup-closed|cancelled-popup/.test((e as { code?: string }).code ?? '')) note.textContent = problemText(e)
       }
+      sessionStorage.removeItem(LEAVING)
+      label.textContent = 'Sign in with Google'
       button.disabled = false
-    } }, svg(GOOGLE), 'Sign in with Google')
+    } }, svg(GOOGLE), label)
+    // A window that opens late gets blocked, so where a window is used the button waits for the code.
+    button.disabled = !sameTab
     body.replaceChildren(
       h('p', {}, 'Sign in and your reviews appear on every device where you use the same Google account.'),
       h('div', { className: 'row' }, button), note,
       h('p', { className: 'muted' }, 'Your reviews, name and email address are then stored online with Google Firebase. Without signing in, nothing changes and your reviews stay on this device. ', privacy(), '.'))
+    return (loaded: Cloud, wentWrong: string) => {
+      cloud = loaded
+      note.textContent = wentWrong
+      button.disabled = false
+      if (pressed) button.click()
+    }
   }
 
   function signedIn(user: { uid: string; email: string }) {
@@ -142,9 +168,12 @@ export function syncView(): View {
     body.replaceChildren(h('h2', {}, 'Delete your account?'), words, note, h('div', { className: 'row' }, remove, keep))
   }
 
+  // Going back from Google can bring this page back just as it was left, with the button still busy.
+  const back = (e: PageTransitionEvent) => { if (e.persisted) open() }
+  addEventListener('pageshow', back)
   open()
   const el = h('article', { className: 'licences sync-page' },
     h('div', { className: 'home-intro' }, h('div', { className: 'home-owl' }, bird.el), h('div', {}, h('h1', {}, 'Sync your reviews'))),
     body)
-  return { el, title: 'Sync | Blunderwise', destroy: () => { gone = true; stop() } }
+  return { el, title: 'Sync | Blunderwise', destroy: () => { gone = true; stop(); removeEventListener('pageshow', back) } }
 }

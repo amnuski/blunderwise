@@ -83,6 +83,10 @@ function route() {
   scrollTo(0, 0)
 }
 addEventListener('hashchange', route)
+// Pointing at a link to the Sync page is enough to start fetching the sign-in code, so it's there sooner.
+for (const sign of ['pointerover', 'focusin']) document.addEventListener(sign, (e) => {
+  if ((e.target as Element).closest?.('a[href="#/sync"]')) import('./cloud').catch(() => {})
+})
 route()
 startSync()
 
