@@ -164,6 +164,8 @@ button { cursor: pointer; }
 .recent a:hover b { text-decoration: underline; }
 .recent-score { font: 600 0.95rem/1.6 var(--mono); white-space: nowrap; }
 .recent-meta { grid-column: 1 / -1; font-size: 0.875rem; }
+.backup { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.backup .row { margin-top: 10px; }
 
 /* ---- Review ---- */
 .review {

@@ -28,11 +28,13 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
    PGN, and marks mistakes that were rushed or made with little time left. Daily games are left out.
 9. **Progress** (`src/progress.ts`, `src/progressview.ts`): accuracy, game rating, mistakes, openings and time use
    over all saved reviews. Games where you made fewer than 10 moves are left out.
-8. **Play** (`src/autoplay.ts`): steps through the game, waiting for each reading to finish. Space
+10. **Play** (`src/autoplay.ts`): steps through the game, waiting for each reading to finish. Space
    plays and pauses.
 
 Reviews are saved in the browser (`src/store.ts`), usually with room for a few hundred games.
 None is ever deleted automatically: when space runs out, the site asks what to do.
+Export and import (`src/backup.ts`) move them between devices as a file. Importing only adds: a game
+in both places keeps its deeper review, and everything in the file is checked first.
 
 | Win chance lost | Grade |
 | --- | --- |

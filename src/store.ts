@@ -44,6 +44,35 @@ export function saveReview(review: SavedReview): boolean {
   return write(list.sort((a, b) => b.savedAt - a.savedAt))
 }
 
+export interface Merged { added: number; deeper: number; already: number; noRoom: number }
+
+/**
+ * Adds reviews from another device. Nothing saved here is lost: a game that is in both places keeps
+ * its deeper review, and when space runs out the oldest newcomers are left out.
+ */
+export function mergeReviews(incoming: SavedReview[]): Merged {
+  const here = new Map(reviews().map((r) => [r.id, r]))
+  const fresh = new Map<string, SavedReview>()
+  for (const r of incoming) {
+    const best = fresh.get(r.id) ?? here.get(r.id)
+    if (!best || r.depth > best.depth) fresh.set(r.id, { ...r, me: r.me ?? best?.me })
+  }
+  const queue = [...fresh.values()].sort((a, b) => b.savedAt - a.savedAt)
+  const save = (count: number) => {
+    const list = new Map(here)
+    for (const r of queue.slice(0, count)) list.set(r.id, r)
+    return write([...list.values()].sort((a, b) => b.savedAt - a.savedAt))
+  }
+  // Usually everything fits. Otherwise home in on how many do; the last one that worked stays saved.
+  let fits = 0
+  for (let tooMany = queue.length + 1, tryNow = queue.length; tooMany - fits > 1; tryNow = (fits + tooMany) >> 1) {
+    if (save(tryNow)) fits = tryNow
+    else tooMany = tryNow
+  }
+  const deeper = queue.slice(0, fits).filter((r) => here.has(r.id)).length
+  return { added: fits - deeper, deeper, already: incoming.length - queue.length, noRoom: queue.length - fits }
+}
+
 export const deleteReview = (id: string): boolean => write(reviews().filter((r) => r.id !== id))
 export const deleteOldest = (count: number): boolean => write(reviews().slice(0, -count))
 

@@ -4,7 +4,8 @@ import {
   chessComGames, gameUrl, lichessGame, lichessGameId, lichessGames, parseGame, UserError,
   type GameListing, type Page,
 } from './sources'
-import { deleteReview, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
+import { exportReviews, importReviews, type Imported } from './backup'
+import { deleteReview, keepSafe, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
 import { accuracyOf } from './grade'
 import type { Game, SavedReview } from './types'
 import type { View } from './main'
@@ -198,7 +199,7 @@ function savedReviews(onChange: () => void): HTMLElement {
   const note = h('p', { className: 'muted' })
   const list = h('ul')
   const more = h('button', { type: 'button', className: 'button quiet' }, 'Show more')
-  const queue = reviews()
+  let queue = reviews()
 
   const summarise = () => {
     const total = reviews().length
@@ -211,6 +212,7 @@ function savedReviews(onChange: () => void): HTMLElement {
         : ''
     note.classList.toggle('warning', used >= 0.8)
     note.hidden = !note.textContent
+    exportButton.hidden = !total
   }
 
   const row = (r: SavedReview): HTMLLIElement => {
@@ -252,9 +254,70 @@ function savedReviews(onChange: () => void): HTMLElement {
     more.hidden = !queue.length
   }
   more.onclick = fill
+
+  const status = h('p', { className: 'message', role: 'status' })
+  const say = (words: string, error = false) => {
+    status.textContent = words
+    status.classList.toggle('error', error)
+  }
+  const exportButton = h('button', { type: 'button', className: 'button quiet', onclick: () => {
+    const total = reviews().length
+    const now = new Date()
+    const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+    const name = `blunderwise-reviews-${date}.json`
+    const href = URL.createObjectURL(new Blob([exportReviews()], { type: 'application/json' }))
+    h('a', { href, download: name }).click()
+    setTimeout(() => URL.revokeObjectURL(href), 60_000)
+    say(`${reviewCount(total)} exported to ${name}. Look in your downloads.`)
+  } }, 'Export reviews')
+  const file = h('input', {
+    type: 'file', accept: '.json,application/json', id: 'reviews-file', className: 'visually-hidden',
+    onchange: async () => {
+      const chosen = file.files?.[0]
+      if (!chosen) return
+      say('Importing…')
+      try {
+        const text = await chosen.text()
+        await new Promise((done) => setTimeout(done, 30)) // lets "Importing…" show first
+        const result = importReviews(text)
+        if (!result) return say("That isn't a Blunderwise reviews file. To review a PGN, use “Paste a game”.", true)
+        say(importWords(result), result.noRoom > 0)
+        if (!result.added && !result.deeper) return
+        keepSafe()
+        queue = reviews()
+        list.replaceChildren()
+        fill()
+        summarise()
+        onChange()
+      } catch (e) {
+        console.error(e)
+        say("That file couldn't be read. Try again.", true)
+      } finally {
+        file.value = '' // so the same file can be chosen again
+      }
+    },
+  })
+
   fill()
   summarise()
-  return h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more)
+  return h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more,
+    h('div', { className: 'backup' },
+      h('p', { className: 'muted' }, 'Export your reviews to keep a backup, or to import them on another device.'),
+      h('div', { className: 'row' }, exportButton, file, h('label', { htmlFor: 'reviews-file', className: 'button quiet' }, 'Import reviews')),
+      status))
+}
+
+const reviewCount = (n: number) => `${n} review${n === 1 ? '' : 's'}`
+
+/** What an import did, in words. */
+function importWords({ added, deeper, already, noRoom, damaged }: Imported): string {
+  return [
+    added ? `${reviewCount(added)} added.` : !deeper && !noRoom && !damaged ? 'Nothing new to add.' : '',
+    deeper && `${reviewCount(deeper)} replaced by a deeper one.`,
+    already && `${reviewCount(already)} already here.`,
+    noRoom && `${reviewCount(noRoom)} didn't fit: this browser is out of space. Delete some you no longer need, then import again.`,
+    damaged && `${reviewCount(damaged)} left out because the file is damaged.`,
+  ].filter(Boolean).join(' ')
 }
 
 export const icon = (d: string) =>
