@@ -47,8 +47,26 @@ button { cursor: pointer; }
 }
 .logo img { display: block; height: 42px; width: auto; }
 .site-header :focus-visible { outline-color: var(--amber); }
-.site-header nav { display: flex; align-items: center; gap: 12px; }
-.header-link { color: var(--cream); text-underline-offset: 4px; }
+.site-header nav { display: flex; align-items: center; gap: 8px; }
+/* The header is navy in both themes, so its buttons use fixed colours. */
+.nav-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 14px;
+  border-radius: var(--radius); color: var(--cream); font-size: 0.9375rem; font-weight: 600; white-space: nowrap; text-decoration: none;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+.nav-button svg { flex: none; width: 18px; height: 18px; }
+.nav-button:hover, .nav-button[aria-current] { background: rgb(244 235 217 / 0.14); }
+.nav-button.main-action { background: var(--amber); color: var(--navy); font-weight: 700; }
+.nav-button.main-action:hover { background: #ffb95a; }
+.nav-button.account { box-shadow: inset 0 0 0 1.5px rgb(244 235 217 / 0.45); }
+.nav-button.account:hover { box-shadow: inset 0 0 0 1.5px var(--cream); }
+.nav-button.signed-in { position: relative; }
+/* Green while syncing works, red when it needs attention; the title says the same in words. */
+.nav-button.signed-in::after {
+  content: ''; position: absolute; top: -3px; right: -3px; width: 11px; height: 11px;
+  border: 2px solid var(--navy); border-radius: 50%; background: #6cc04a;
+}
+.nav-button.problem::after { background: #ff7b6b; }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px;
@@ -146,6 +164,13 @@ button { cursor: pointer; }
 .licences h1 { margin-bottom: 14px; }
 .licences h2 { margin: 32px 0 6px; }
 .licences .plain li { display: list-item; margin-left: 20px; padding: 4px 0; border: 0; list-style: disc; }
+.google-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 44px; padding: 0 20px 0 16px;
+  border: 1px solid #747775; border-radius: var(--radius); background: #fff; color: #1f1f1f; font-weight: 600; cursor: pointer;
+}
+.google-button svg { width: 20px; height: 20px; }
+.google-button:hover { background: #f2f4f7; }
+.google-button:disabled { opacity: 0.6; cursor: default; }
 .sync-page .home-intro { margin-bottom: 20px; }
 .sync-body > * + * { margin-top: 16px; }
 .sync-body .message:empty { margin: 0; }
@@ -397,10 +422,13 @@ button { cursor: pointer; }
 }
 @media (max-width: 560px) {
   .logo img { height: 32px; }
-  .site-header nav { gap: 2px; }
-  .header-link { font-size: 0.875rem; white-space: nowrap; }
-  .site-header nav { gap: 10px; }
-  .progress-link:has(+ .header-link:not([hidden])) { display: none; } /* no room for both while reviewing */
+  .site-header { padding: 0 12px; }
+  .site-header nav { gap: 6px; }
+  .nav-button { padding: 0 12px; }
+  /* Pictures only, except for Sign in. The words stay for screen readers. */
+  .nav-button:is(.main-action, .plain, .signed-in) { width: 40px; padding: 0; }
+  .nav-button:is(.main-action, .plain, .signed-in) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nav-button.account:not(.signed-in) svg { display: none; }
   .home-owl { width: 72px; }
   .home-intro { gap: 16px; }
   .card { padding: 6px 16px 18px; }
@@ -412,6 +440,10 @@ button { cursor: pointer; }
   .strip.timed .accuracy { display: none; } /* it is in the summary; the name needs the room */
   .controls { padding-left: 0; flex-wrap: wrap; justify-content: space-between; }
   .key-next { order: 1; flex: 1 0 100%; margin: 0; }
+}
+@media (max-width: 350px) {
+  .logo { width: 34px; overflow: hidden; } /* the owl without the name */
+  .logo img { max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

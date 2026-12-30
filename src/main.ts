@@ -6,15 +6,15 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css'
 import './styles.css'
 import { inject } from '@vercel/analytics'
 import { h, svg } from './dom'
-import { homeView } from './home'
+import { homeView, icon } from './home'
 import { licencesView } from './licences'
 import { privacyView } from './privacy'
 import { progressView } from './progressview'
 import { reviewView } from './review'
 import { unpack } from './share'
-import { startSync } from './sync'
+import { onStatus, startSync } from './sync'
 import { syncView } from './syncview'
-import { findReview, pending, prefs, setPrefs } from './store'
+import { findReview, loadSync, pending, prefs, setPrefs } from './store'
 
 export interface View { el: HTMLElement; title: string; destroy?: () => void }
 
@@ -34,13 +34,25 @@ const themeButton = h('button', {
   },
 }, svg('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'))
 
-const newReview = h('a', { href: '#/', className: 'header-link' }, 'Review another game')
-const progressLink = h('a', { href: '#/progress', className: 'header-link progress-link' }, 'Progress')
+/** Phones show some of these without their words, so each has a picture and a title. */
+const navButton = (href: string, look: string, words: string, picture: string) =>
+  h('a', { href, className: `nav-button ${look}`, title: words }, icon(picture), h('span', {}, words))
+const newReview = navButton('#/', 'main-action', 'New review', 'M12 5v14M5 12h14')
+const progressLink = navButton('#/progress', 'plain', 'Progress', 'M5 20v-6M12 20V4M19 20V10')
+const account = navButton('#/sync', 'account', 'Sign in', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6')
+onStatus((s) => {
+  const signedIn = !!loadSync()
+  const words = signedIn ? 'Account' : 'Sign in'
+  account.classList.toggle('signed-in', signedIn)
+  account.classList.toggle('problem', signedIn && s.kind === 'problem')
+  account.lastElementChild!.textContent = words
+  account.title = signedIn && s.text ? `Account: ${s.text}` : words
+})
 const main = h('main')
 document.getElementById('app')!.append(
   h('header', { className: 'site-header' },
     h('a', { href: '#/', className: 'logo' }, h('img', { src: 'logo-for-dark.svg', alt: 'Blunderwise', width: 188, height: 52 })),
-    h('nav', {}, progressLink, newReview, themeButton)),
+    h('nav', { 'aria-label': 'Main' }, newReview, progressLink, account, themeButton)),
   main,
 )
 
@@ -61,10 +73,11 @@ function route() {
     : game ? reviewView(game, findReview(game.id))
     : homeView(packed !== undefined ? "That link is damaged or incomplete, so the review can't be opened. Ask for it to be sent again."
       : id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
-  const onProgress = location.hash === '#/progress'
-  newReview.hidden = !game && !shared && !onProgress && location.hash !== '#/sync'
-  newReview.textContent = game || shared ? 'Review another game' : 'Review a game'
-  progressLink.hidden = onProgress
+  newReview.hidden = view.el.classList.contains('home') // that page is for starting one
+  for (const link of [progressLink, account]) {
+    if (link.hash === location.hash) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  }
   document.title = view.title
   main.replaceChildren(view.el)
   scrollTo(0, 0)
