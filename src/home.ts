@@ -1,4 +1,5 @@
 import { h, svg } from './dom'
+import { getTheApp } from './install'
 import { COPYRIGHT } from './licences'
 import { onStatus } from './sync'
 import { owl } from './owl'
@@ -181,6 +182,10 @@ export function homeView(notice?: string): View {
         h('div', { className: 'tabs', role: 'tablist', 'aria-label': 'Where is the game?' }, ...tabButtons),
         h('div', { id: 'import-panel', role: 'tabpanel' }, formSlot, depth, message, results))),
     recent.el,
+    getTheApp(() => {
+      scrollTo({ top: 0 })
+      formSlot.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true })
+    }),
     h('footer', { className: 'home-footer muted' }, `${COPYRIGHT}. Free software under the GPL. `, h('a', { href: '#/licences' }, 'Licences'), ' · ', h('a', { href: '#/privacy' }, 'Privacy')))
   pick(prefs().tab)
   return { el, title: 'Blunderwise: free chess game review', destroy: () => { request++; recent.stop(); removeEventListener('pointermove', track) } }
