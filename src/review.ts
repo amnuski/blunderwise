@@ -4,6 +4,7 @@ import type { Key } from '@lichess-org/chessground/types'
 import { BREATH, keepAwake, silentDelay, SPEEDS } from './autoplay'
 import { movesFrom, playBoard } from './board'
 import { bookReport } from './book'
+import { showCard } from './cardview'
 import { chart } from './chart'
 import { h, svg } from './dom'
 import { analyseGame, Engine } from './engine'
@@ -12,6 +13,7 @@ import { evalChance, playUci, replay, type GradedMove, type Report } from './gra
 import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, type Icon, iconLabel, iconOf, KEY_GRADES } from './grades'
 import { icon } from './home'
 import { owl, type Mood } from './owl'
+import { dayOf } from './progressview'
 import { gameRating, MIN_MOVES } from './rating'
 import { shareLink } from './share'
 import { attemptText, exercise, judge, knownResult, practiceMoves, resultText, unaided, type Attempt, type Exercise } from './practice'
@@ -592,6 +594,24 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   }
 
   /** Opens the phone's own share menu, or copies the link on a computer. */
+  /** Without knowing who the user is, the card is about the winner. */
+  function cardButton(r: Report): HTMLElement {
+    const side = game.me ?? (game.meta.result === '0-1' ? 'b' : 'w')
+    const make = async () => {
+      button.disabled = true
+      try {
+        await showCard({ game, report: r, evals: evals as Eval[], rating: { w: ratingOf(r, 'w'), b: ratingOf(r, 'b') }, side }, game.meta.date && dayOf(game.meta.date))
+      } catch (e) {
+        console.error(e)
+        coachText.textContent = "The picture couldn't be made. Try again."
+      }
+      button.disabled = false
+    }
+    const button = h('button', { type: 'button', className: 'button quiet share-button', onclick: make },
+      icon('M4.5 5h15v14h-15zM4.5 16l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4M15 9h.01'), 'Result card')
+    return button
+  }
+
   function sharing(review: SavedReview): HTMLElement[] {
     const note = h('div', { className: 'share-note', role: 'status' })
     const showLink = (link: string) => {
@@ -639,7 +659,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     summary.replaceChildren(
       h('div', { className: 'row practise' }, ...practice.map(({ s, list }) =>
         h('button', { type: 'button', className: 'button', onclick: () => startDrill(s, list.map(exercise)) },
-          `Practise ${game.me ? 'your' : `${sideName(s)}'s`} ${list.length === 1 ? 'mistake' : `${list.length} mistakes`}`)), shareButton),
+          `Practise ${game.me ? 'your' : `${sideName(s)}'s`} ${list.length === 1 ? 'mistake' : `${list.length} mistakes`}`)), shareButton, cardButton(r)),
       shareNote,
       h('table', {},
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, game.meta.white), h('td'), h('th', { scope: 'col' }, game.meta.black))),

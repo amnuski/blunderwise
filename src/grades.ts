@@ -57,6 +57,10 @@ const face = (i: Icon) => {
 export const gradeIcon = (i: Icon) =>
   `<svg class="grade-icon" viewBox="0 0 100 100" aria-hidden="true">${face(i)}</svg>`
 
+/** A badge as a picture of its own. Those can't use the site's fonts, so letters may look a little different. */
+export const badgeSvg = (i: Icon, size: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">${face(i)}</svg>`
+
 /** Badge pinned to the top-right corner of a board square (100 x 100 units). */
 export const boardBadge = (i: Icon, corner: 'left' | 'right') =>
   `<g transform="translate(${corner === 'right' ? 72 : -14} -14) scale(.42)"><circle cx="50" cy="54" r="52" fill="#14213D" opacity=".35"/>${face(i)}</g>`

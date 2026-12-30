@@ -351,6 +351,12 @@ button { cursor: pointer; }
 .share-button svg { width: 19px; height: 19px; }
 .share-note:not(:empty) { margin-bottom: 10px; }
 .share-note input { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--ink); font: 0.875rem var(--mono); }
+.card-dialog { max-width: min(94vw, 460px); max-height: 96vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); }
+.card-dialog::backdrop { background: rgb(12 21 41 / 0.7); }
+.card-dialog > div { padding: 14px; }
+.card-dialog img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(96vh - 130px); margin: 0 auto 12px; border-radius: 8px; }
+.card-dialog .row { justify-content: center; }
+.card-dialog p:not(:empty) { margin-top: 10px; text-align: center; font-size: 0.875rem; overflow-wrap: anywhere; }
 .practise { padding: 6px 0 10px; }
 .drill { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; border-top: 1px solid var(--line); }
 .drill ol { margin: 8px -8px 14px; }

@@ -13,7 +13,7 @@ import type { Side } from './types'
 const known = new Map<string, GameStats | null>()
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const dayOf = (date: string) => {
+export const dayOf = (date: string) => {
   const [y, m, d] = date.split('.').map(Number)
   return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : date.replace(/\.\?\?/g, '')
 }

@@ -45,6 +45,8 @@ A share link (`src/share.ts`, `src/quickmoves.ts`) holds the whole review, usual
 is stored on a server. The part after `#` never leaves the browser. Links already sent must keep
 working: never change the format, add a new version beside it.
 
+The result card (`src/card.ts`, `src/cardview.ts`) is a 1080 x 1350 picture of a game, drawn on the device with a canvas.
+
 | Win chance lost | Grade |
 | --- | --- |
 | Engine's first choice | Best |
