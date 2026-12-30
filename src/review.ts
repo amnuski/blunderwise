@@ -510,7 +510,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
       const low = left !== undefined && !!pace && left <= lowTime(pace)
       el.classList.toggle('timed', !!times && at > 0)
       el.replaceChildren(
-        h('i', { className: `side ${side}` }), h('b', {}, name), elo ? h('span', { className: 'muted' }, elo) : '',
+        h('i', { className: `side ${side}` }), h('b', {}, name), elo ? h('span', { className: 'muted elo' }, elo) : '',
         h('span', { className: 'strip-end' },
           accuracy != null && h('span', { className: 'accuracy', title: 'Accuracy' }, `${accuracy.toFixed(1)}%`),
           spent !== undefined && h('span', { className: 'spent', title: 'Time spent on this move' }, `took ${shortTime(spent)}`),
