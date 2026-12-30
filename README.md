@@ -36,6 +36,10 @@ None is ever deleted automatically: when space runs out, the site asks what to d
 Export and import (`src/backup.ts`) move them between devices as a file. Importing only adds: a game
 in both places keeps its deeper review, and everything in the file is checked first.
 
+A share link (`src/share.ts`, `src/quickmoves.ts`) holds the whole review, usually in 700 to 1,900 letters, so nothing
+is stored on a server. The part after `#` never leaves the browser. Links already sent must keep
+working: never change the format, add a new version beside it.
+
 | Win chance lost | Grade |
 | --- | --- |
 | Engine's first choice | Best |

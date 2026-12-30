@@ -10,6 +10,7 @@ import { homeView } from './home'
 import { licencesView } from './licences'
 import { progressView } from './progressview'
 import { reviewView } from './review'
+import { unpack } from './share'
 import { findReview, pending, prefs, setPrefs } from './store'
 
 export interface View { el: HTMLElement; title: string; destroy?: () => void }
@@ -43,14 +44,21 @@ document.getElementById('app')!.append(
 let view: View | undefined
 function route() {
   view?.destroy?.()
+  const packed = /^#\/shared\/(.*)$/.exec(location.hash)?.[1]
+  const shared = packed === undefined ? null : unpack(packed)
+  const own = shared && findReview(shared.id)
+  // Your own copy knows which side you played, and can be deeper.
+  if (own && own.depth >= shared.depth) return location.replace(`#/review/${own.id}`)
   const id = /^#\/review\/(\w+)$/.exec(location.hash)?.[1]
   const game = id ? pending(id) ?? findReview(id) : null
-  view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView() : game
-    ? reviewView(game, findReview(game.id))
-    : homeView(id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
+  view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView()
+    : shared ? reviewView({ ...shared, me: undefined }, { ...shared, me: undefined }, { bottom: shared.me ?? 'w' })
+    : game ? reviewView(game, findReview(game.id))
+    : homeView(packed !== undefined ? "That link is damaged or incomplete, so the review can't be opened. Ask for it to be sent again."
+      : id ? "That review isn't saved in this browser. Import the game again to review it." : undefined)
   const onProgress = location.hash === '#/progress'
-  newReview.hidden = !game && !onProgress
-  newReview.textContent = game ? 'Review another game' : 'Review a game'
+  newReview.hidden = !game && !shared && !onProgress
+  newReview.textContent = game || shared ? 'Review another game' : 'Review a game'
   progressLink.hidden = onProgress
   document.title = view.title
   main.replaceChildren(view.el)

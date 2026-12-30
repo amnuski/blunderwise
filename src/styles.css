@@ -283,6 +283,11 @@ button { cursor: pointer; }
 .unsaved { margin: 0 18px 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
 .unsaved p { margin-bottom: 8px; }
 .unsaved .button { white-space: normal; padding-block: 8px; }
+.unsaved p:last-child { margin-bottom: 0; }
+.share-button { display: inline-flex; align-items: center; gap: 8px; }
+.share-button svg { width: 19px; height: 19px; }
+.share-note:not(:empty) { margin-bottom: 10px; }
+.share-note input { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--ink); font: 0.875rem var(--mono); }
 .practise { padding: 6px 0 10px; }
 .drill { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; border-top: 1px solid var(--line); }
 .drill ol { margin: 8px -8px 14px; }

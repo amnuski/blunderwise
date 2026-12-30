@@ -31,7 +31,7 @@ const isMove = (v: unknown): v is string => typeof v === 'string' && /^[a-h][1-8
  * A file can be cut short or edited by hand, and one bad review would stop the whole list from
  * showing. So only the fields we know are copied, and the game has to play through.
  */
-function clean(raw: any): SavedReview | null {
+export function clean(raw: any): SavedReview | null {
   try {
     const { id, startFen, moves, meta } = raw
     const depth = number(raw.depth), savedAt = number(raw.savedAt)

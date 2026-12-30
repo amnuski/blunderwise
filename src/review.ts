@@ -14,6 +14,7 @@ import { icon } from './home'
 import { PIECE_NAME } from './material'
 import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
+import { shareLink } from './share'
 import { exercise, judge, practiceMoves, resultText, unaided, type Exercise } from './practice'
 import { CUE_END, cueOf, playCue, playMove } from './sound'
 import { faultText, lowTime, moveTimes, shortTime, timeAdvice, timeControl, timeFault } from './time'
@@ -47,7 +48,8 @@ interface Drill {
   grade?: Grade
 }
 
-export function reviewView(game: Game, saved?: SavedReview): View {
+/** `guest` is set for a review someone else shared; it's shown from the side they saw it from. */
+export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Side }): View {
   const played = replay(game.startFen, game.moves)
   const total = played.length
   const times = moveTimes(game)
@@ -67,7 +69,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   let live: Eval | undefined
   let liveEngine: Engine | undefined
   let liveRun = 0
-  let bottom: Side = game.me ?? 'w'
+  let bottom: Side = guest?.bottom ?? game.me ?? 'w'
   let tab: 'summary' | 'moves' = 'summary'
   let analysing: AbortController | undefined
   let gone = false
@@ -672,7 +674,37 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     return text === 'about equal' ? 'About equal.' : `${sideName(side)} is ${text}.`
   }
 
-  function buildSummary(r: Report, depth: number) {
+  /** Opens the phone's own share menu, or copies the link on a computer. */
+  function sharing(review: SavedReview): HTMLElement[] {
+    const note = h('div', { className: 'share-note', role: 'status' })
+    const showLink = (link: string) => {
+      const field = h('input', { value: link, readOnly: true, 'aria-label': 'Link to this review' })
+      note.replaceChildren(h('p', {}, 'Copy this link to share the review:'), field)
+      field.select()
+    }
+    const share = async () => {
+      const link = shareLink({ ...review, me: review.me ?? guest?.bottom })
+      const title = `${game.meta.white} vs ${game.meta.black}, reviewed on Blunderwise`
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try {
+          return await navigator.share({ title, url: link })
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return // closed the menu
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(link)
+        note.replaceChildren(h('p', {}, 'Link copied. Anyone who opens it sees this review.'))
+      } catch {
+        showLink(link)
+      }
+    }
+    return [h('button', { type: 'button', className: 'button quiet share-button', onclick: share },
+      icon('M12 15V4M8 7.5L12 3.5l4 4M7 11H5v9h14v-9h-2'), 'Share'), note]
+  }
+
+  function buildSummary(r: Report, review: SavedReview) {
+    const { depth } = review
     const jump = (side: Side, grade: Grade) => {
       const hits = r.moves.filter((m) => m.side === side && m.grade === grade)
       goTo((hits.find((m) => m.ply > ply) ?? hits[0]).ply)
@@ -686,10 +718,12 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     const accuracy = (s: Side) => r.accuracy[s] === null ? '–' : r.accuracy[s]!.toFixed(1)
     const practice = (['w', 'b'] as const).filter((s) => !game.me || s === game.me)
       .map((s) => ({ s, list: practiceMoves(r, s) })).filter(({ list }) => list.length)
+    const [shareButton, shareNote] = sharing(review)
     summary.replaceChildren(
-      practice.length ? h('div', { className: 'row practise' }, ...practice.map(({ s, list }) =>
+      h('div', { className: 'row practise' }, ...practice.map(({ s, list }) =>
         h('button', { type: 'button', className: 'button', onclick: () => startDrill(s, list.map(exercise)) },
-          `Practise ${game.me ? 'your' : `${sideName(s)}'s`} ${list.length === 1 ? 'mistake' : `${list.length} mistakes`}`))) : '',
+          `Practise ${game.me ? 'your' : `${sideName(s)}'s`} ${list.length === 1 ? 'mistake' : `${list.length} mistakes`}`)), shareButton),
+      shareNote,
       h('table', {},
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, game.meta.white), h('td'), h('th', { scope: 'col' }, game.meta.black))),
         h('tbody', {},
@@ -761,6 +795,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   // ---- Analysis ----------------------------------------------------------
   async function analyse(depth: number) {
     stopPlaying()
+    if (guest) unsaved.hidden = true
     analysing = new AbortController()
     const { signal } = analysing
     hush()
@@ -802,11 +837,27 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     }
   }
 
+  /** Shown above a shared review until the visitor keeps it. */
+  function offerToKeep(r: SavedReview) {
+    unsaved.replaceChildren(
+      h('p', {}, 'Someone shared this review with you.'),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'button', onclick: () => {
+          keep({ ...r, savedAt: Date.now() }, () => {
+            unsaved.replaceChildren(h('p', {}, 'Saved. You can find it under Your reviews.'))
+            unsaved.hidden = false
+          })
+        } }, 'Save to my reviews'),
+        h('button', { type: 'button', className: 'button quiet', onclick: () => { unsaved.hidden = true } }, 'Not now')))
+    unsaved.hidden = false
+  }
+
   /** Saves the review. With no room left, the user decides what goes, if anything. */
-  function keep(r: SavedReview) {
+  function keep(r: SavedReview, done?: () => void) {
     if (saveReview(r)) {
       unsaved.hidden = true
       keepSafe()
+      done?.()
       return
     }
     const oldest = Math.min(5, reviews().length)
@@ -815,7 +866,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
         ? "This review isn't saved: your saved reviews have used up the space this browser allows."
         : "This review isn't saved: this browser isn't letting the site store anything."),
       oldest ? h('div', { className: 'row' },
-        h('button', { type: 'button', className: 'button', onclick: () => { deleteOldest(oldest); keep(r) } },
+        h('button', { type: 'button', className: 'button', onclick: () => { deleteOldest(oldest); keep(r, done) } },
           oldest === 1 ? 'Delete the oldest review and save this one' : `Delete the ${oldest} oldest and save this one`),
         h('button', { type: 'button', className: 'button quiet', onclick: () => { unsaved.hidden = true } }, 'Not now')) : '')
     unsaved.hidden = false
@@ -830,7 +881,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
     ply = 0
     tab = 'summary'
     graph.draw(evals, report.moves)
-    buildSummary(report, r.depth)
+    buildSummary(report, r)
     buildMoves(report)
     render()
   }
@@ -854,6 +905,7 @@ export function reviewView(game: Game, saved?: SavedReview): View {
   resize.observe(boardEl)
 
   render()
+  if (saved && guest) offerToKeep(saved)
   if (saved) show(saved)
   else analyse(prefs().depth)
 
