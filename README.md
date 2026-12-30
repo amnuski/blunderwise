@@ -23,7 +23,9 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
 6. **Hear** (`src/sound.ts`, `src/voice.ts`): move sounds are generated in the browser (put files in `src/sounds` to use your own), and the
    browser's own speech reads each review, using a female English voice when there is one.
 7. **Practise** (`src/practice.ts`): replays the position before each mistake, missed chance or
-   blunder. Any move that would be graded Good or better counts as solved.
+   blunder. Any move that would be graded Good or better counts as solved. `#/practice` (`src/trainer.ts`,
+   `src/trainview.ts`) does the same with positions from all saved games, and brings each one back after
+   1 to 60 days, depending on how it went. When they come back is kept on the device and isn't synced.
 8. **Time** (`src/time.ts`, `src/timechart.ts`): works out the time spent on each move from the clocks in the
    PGN, and marks mistakes that were rushed or made with little time left. Daily games are left out.
 9. **Progress** (`src/progress.ts`, `src/progressview.ts`): accuracy, game rating, mistakes, openings and time use

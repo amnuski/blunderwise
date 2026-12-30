@@ -54,7 +54,7 @@ const bestReply = (move: Move, next: Eval) =>
   next.lines[0]?.pv[0] ? playUci(new Chess(move.after), next.lines[0].pv[0]) : null
 
 /** What the opponent can now do about a move: mate, win material, or a fork, pin, skewer or other threat. */
-export function consequence(move: Move, next: Eval): string | null {
+export function consequence(move: Move, next: Eval, now = 'Now'): string | null {
   const reply = bestReply(move, next)
   if (!reply) return null
   const mate = mateFor(next.lines[0], reply.color)
@@ -65,7 +65,7 @@ export function consequence(move: Move, next: Eval): string | null {
   // In an even trade the piece is taken back before it can do anything else.
   const hit = !wins && reply.captured && next.lines[0].pv[1]?.slice(2, 4) === reply.to ? null : tactic(reply)
   const does = [wins, wins && !/^(forks|skewers|pins|threatens)/.test(hit ?? '') ? null : hit].filter(Boolean).join(' and ')
-  return does ? `Now ${reply.san} ${does}.` : null
+  return does ? `${now} ${reply.san} ${does}.` : null
 }
 
 /** What a good move does, in a sentence of its own. */
@@ -78,8 +78,11 @@ function purpose(g: GradedMove, next: Eval): string {
     : `A quiet move. ${sideName(g.side)} is ${standing(g.after)}.`
 }
 
-/** One or two plain sentences on why a move got its grade. */
-export function explain(g: GradedMove, prev: Eval, next: Eval): string {
+/**
+ * One or two plain sentences on why a move got its grade. `offBoard` is set when the board shows something
+ * else than the position after the move, so "now" would point at the wrong thing.
+ */
+export function explain(g: GradedMove, prev: Eval, next: Eval, offBoard = false): string {
   if (next.over === 'white' || next.over === 'black') return 'Checkmate.'
   switch (g.grade) {
     case 'book':
@@ -100,13 +103,14 @@ export function explain(g: GradedMove, prev: Eval, next: Eval): string {
       return `${purpose(g, next)} ${g.better?.san} was slightly more precise.`
   }
 
+  const now = offBoard ? `After ${g.move.san},` : 'Now'
   const better = g.better?.san
   const missedMate = mateFor(prev.lines[0], g.side)
   if (missedMate) return `There was a forced mate in ${missedMate}, starting with ${better}.`
 
   const good = g.better && idea(g.better, g.prior, prev.lines[0].pv.slice(1))
   const wasBetter = good && good !== 'gives check' ? `was better: it ${good}.` : 'was better.'
-  const allows = consequence(g.move, next)
+  const allows = consequence(g.move, next, now)
   if (allows) return `${allows} ${better} ${allows.startsWith('Allows') ? 'avoided it.' : wasBetter}`
   const reply = bestReply(g.move, next)
   if (g.better?.captured && g.prior?.captured && g.prior.to === g.better.to) {
@@ -119,5 +123,5 @@ export function explain(g: GradedMove, prev: Eval, next: Eval): string {
   const shift = was === is
     ? `${sideName(g.side)} is still ${is}, but with less to work with.`
     : `${sideName(g.side)} goes from ${was} to ${is}.`
-  return `${shift} ${better} ${wasBetter}${wasBetter.includes(':') || !reply ? '' : ` Now ${reply.san} is the strongest reply.`}`
+  return `${shift} ${better} ${wasBetter}${wasBetter.includes(':') || !reply ? '' : ` ${now} ${reply.san} is the strongest reply.`}`
 }

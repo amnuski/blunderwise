@@ -80,7 +80,7 @@ export function progressView(): View {
       content.replaceChildren(...sections(games))
     }
     draw()
-    body.replaceChildren(filters, content, left)
+    body.replaceChildren(h('p', {}, h('a', { href: '#/practice', className: 'button' }, 'Practise your mistakes')), filters, content, left)
   }
 
   void load()

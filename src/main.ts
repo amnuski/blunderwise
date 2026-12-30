@@ -14,6 +14,7 @@ import { reviewView } from './review'
 import { unpack } from './share'
 import { onStatus, startSync } from './sync'
 import { syncView } from './syncview'
+import { trainView } from './trainview'
 import { findReview, loadSync, pending, prefs, setPrefs } from './store'
 
 export interface View { el: HTMLElement; title: string; destroy?: () => void }
@@ -68,6 +69,7 @@ function route() {
   const game = id ? pending(id) ?? findReview(id) : null
   view = location.hash === '#/licences' ? licencesView() : location.hash === '#/progress' ? progressView()
     : location.hash === '#/sync' ? syncView()
+    : location.hash === '#/practice' ? trainView()
     : location.hash === '#/privacy' ? privacyView()
     : shared ? reviewView({ ...shared, me: undefined }, { ...shared, me: undefined }, { bottom: shared.me ?? 'w' })
     : game ? reviewView(game, findReview(game.id))

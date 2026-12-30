@@ -10,7 +10,7 @@ export function privacyView(): View {
     h('p', {}, 'Blunderwise is run by amnuski. You can use all of it without an account, except syncing. There are no ads, and nothing about you is sold.'),
     h('h2', {}, 'Without an account'),
     list(
-      'Your reviews and settings stay in this browser. Games are analysed on your own device.',
+      'Your reviews, practice results and settings stay in this browser. Games are analysed on your own device.',
       'When you look up a player, the username goes to Chess.com or Lichess to get the games. For Chess.com it passes through our server, which doesn\'t keep it.',
       'A share link holds the whole review, including the players\' names. Anyone who has the link can read it. We don\'t receive it.',
       'The site is hosted by Vercel, which handles your IP address to deliver the pages. It also counts visits for us anonymously, without cookies.'),

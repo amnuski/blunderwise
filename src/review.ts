@@ -1,21 +1,20 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
-import { Chessground } from '@lichess-org/chessground'
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
 import { BREATH, keepAwake, silentDelay, SPEEDS } from './autoplay'
+import { movesFrom, playBoard } from './board'
 import { bookReport } from './book'
 import { chart } from './chart'
 import { h, svg } from './dom'
-import { analyseGame, Engine, gameOver } from './engine'
-import { consequence, explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
+import { analyseGame, Engine } from './engine'
+import { explain, lineSan, lineScore, scoreText, sideName, standing } from './explain'
 import { evalChance, playUci, replay, type GradedMove, type Report } from './grade'
 import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, type Icon, iconLabel, iconOf, KEY_GRADES } from './grades'
 import { icon } from './home'
-import { PIECE_NAME } from './material'
 import { owl, type Mood } from './owl'
 import { gameRating, MIN_MOVES } from './rating'
 import { shareLink } from './share'
-import { exercise, judge, practiceMoves, resultText, unaided, type Exercise } from './practice'
+import { attemptText, exercise, judge, knownResult, practiceMoves, resultText, unaided, type Attempt, type Exercise } from './practice'
 import { CUE_END, cueOf, playCue, playMove } from './sound'
 import { faultText, lowTime, moveTimes, shortTime, timeAdvice, timeControl, timeFault } from './time'
 import { timeChart } from './timechart'
@@ -35,17 +34,10 @@ const DEEP = 18
 interface Detour { base: number; moves: Move[]; at: number }
 
 /** Practising mistakes: one exercise at a time, starting from the position before the mistake. */
-interface Drill {
+interface Drill extends Attempt {
   side: Side
   items: Exercise[]
   at: number
-  stage: 'ask' | 'checking' | 'wrong' | 'right' | 'shown' | 'done'
-  /** Whether the hint is showing. */
-  hint?: boolean
-  /** The answer on the board, and what the engine makes of it. */
-  attempt?: Move
-  after?: Eval
-  grade?: Grade
 }
 
 /** `guest` is set for a review someone else shared; it's shown from the side they saw it from. */
@@ -73,11 +65,10 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   let tab: 'summary' | 'moves' = 'summary'
   let analysing: AbortController | undefined
   let gone = false
-  /** The choice of piece, while a pawn waits on the last rank. */
-  let picker: HTMLElement | undefined
 
   // ---- Board -------------------------------------------------------------
-  const boardEl = h('div', { className: 'board' })
+  const board = playBoard({ fen: () => fen(), bottom: () => bottom, onMove: userMove, onAsk: stopPlaying, onCancel: render })
+  const { ground } = board
   const barFill = h('div', { className: 'bar-fill' })
   const barText = h('span', { className: 'bar-text' })
   const bar = h('div', { className: 'bar', role: 'img' }, barFill, barText)
@@ -95,18 +86,6 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     control('Last move (Down arrow)', 'M6 6l6 6-6 6M17 6v12', () => goTo(total)),
     h('button', { type: 'button', className: 'button quiet key-next', onclick: nextKey }, 'Next key moment'),
     control('Flip the board (F)', 'M7 4v15M4 7l3-3 3 3M17 20V5M14 17l3 3 3-3', flip))
-
-  const ground = Chessground(boardEl, {
-    animation: { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 },
-    premovable: { enabled: false },
-    movable: { free: false, showDests: true, events: { after: onUserMove } },
-    drawable: { brushes: {
-      green: { key: 'g', color: '#4B8A32', opacity: 0.9, lineWidth: 11 },
-      red: { key: 'r', color: '#C5322C', opacity: 0.9, lineWidth: 10 },
-      blue: { key: 'b', color: '#3F74C9', opacity: 0.9, lineWidth: 10 },
-      yellow: { key: 'y', color: '#F2A541', opacity: 0.9, lineWidth: 10 },
-    } },
-  })
 
   // ---- Panel -------------------------------------------------------------
   const bird = owl()
@@ -224,7 +203,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   showPlaying()
 
   const el = h('div', { className: 'review' },
-    h('div', { className: 'table' }, topStrip, h('div', { className: 'board-row' }, bar, boardEl), bottomStrip, controls),
+    h('div', { className: 'table' }, topStrip, h('div', { className: 'board-row' }, bar, board.el), bottomStrip, controls),
     h('div', { className: 'panel' }, coach, unsaved, graph.el, tabs, summary, movesPanel, drillPanel, audio))
 
   // ---- Position ----------------------------------------------------------
@@ -265,47 +244,6 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   const ratingOf = (r: Report, s: Side) =>
     gameRating(r.accuracy[s], r.moves.filter((m) => m.side === s).length, s === 'w' ? game.meta.whiteElo : game.meta.blackElo)
   const isKey = (m: GradedMove) => KEY_GRADES.includes(m.grade) && (!game.me || m.side === game.me || (m.grade !== 'great' && m.grade !== 'tricky'))
-
-  function onUserMove(from: Key, to: Key) {
-    const { type, color } = new Chess(fen()).get(from as Square)!
-    if (type === 'p' && /[18]$/.test(to)) askPromotion(to, color, (piece) => userMove(from, to, piece))
-    else userMove(from, to)
-  }
-
-  /** Shows the four pieces on the pawn's file. Choosing none takes the move back. */
-  function askPromotion(square: Key, side: Side, choose: (piece: PieceSymbol) => void) {
-    stopPlaying()
-    const file = 'abcdefgh'.indexOf(square[0])
-    const buttons = (['q', 'n', 'r', 'b'] as const).map((p) => {
-      const piece = document.createElement('piece')
-      piece.className = `${PIECE_NAME[p]} ${side === 'w' ? 'white' : 'black'}`
-      const label = `Promote to a ${PIECE_NAME[p]}`
-      return h('button', { type: 'button', title: label, 'aria-label': label, onclick: () => { closePicker(); choose(p) } }, piece)
-    })
-    const onkeydown = (e: KeyboardEvent) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-      const letter = 'qnrb'.indexOf(e.key.toLowerCase())
-      if (e.key === 'Escape') render()
-      else if (step) buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + step + 4) % 4].focus()
-      else if (letter >= 0 && e.key.length === 1) buttons[letter].click()
-      else return
-      e.preventDefault()
-      e.stopPropagation()
-    }
-    // The queen sits on the promotion square, which is at the near edge when the other side's pawn gets there.
-    picker = h('div', { className: 'promotion', role: 'dialog', 'aria-label': 'Choose a piece', onkeydown, onclick: (e: Event) => { if (e.target === picker) render() } },
-      h('div', { className: side === bottom ? '' : 'near', style: `left: ${(bottom === 'w' ? file : 7 - file) * 12.5}%` }, ...buttons))
-    showPicker()
-    buttons[0].focus({ preventScroll: true })
-  }
-  /** Goes in the board's own box, which can be a few pixels smaller than the space for it. */
-  function showPicker() {
-    if (picker) boardEl.querySelector('cg-container')!.append(picker)
-  }
-  function closePicker() {
-    picker?.remove()
-    picker = undefined
-  }
 
   function userMove(from: Key, to: Key, promotion?: PieceSymbol) {
     if (drill) return attempt(from, to, promotion)
@@ -383,7 +321,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     if (drill?.stage !== 'ask') return
     const d = drill
     const item = d.items[d.at]
-    const { move: original, ply: number } = item.g
+    const number = item.g.ply
     const move = new Chess(fen()).move({ from: from as Square, to: to as Square, promotion })
     const checking: Drill = { ...d, stage: 'checking', attempt: move }
     drill = checking
@@ -402,12 +340,8 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
       speakDrill(solved)
       focusAction()
     }
-    if (move.lan === original.lan) return settle(evals[number]!)
-    // The review already knows where its own first choice leads.
-    const [top] = evals[number - 1]!.lines
-    if (move.lan === top.pv[0]) {
-      return settle({ depth: depthUsed, lines: [{ ...top, pv: top.pv.slice(1) }], over: gameOver(new Chess(move.after)) })
-    }
+    const known = knownResult(move, item.g, evals[number - 1]!, evals[number]!)
+    if (known) return settle(known)
     liveEngine ??= new Engine()
     liveEngine.stop()
     liveEngine.analyse(game.startFen, line().map((m) => m.lan), depthUsed).then(settle, (e) => {
@@ -419,29 +353,13 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
   }
 
   function drillText(d: Drill): string {
-    const { g } = d.items[d.at]
-    const label = GRADES[g.grade].label.toLowerCase()
-    const why = `Why ${g.move.san} was a ${label}: ${explain(g, evals[g.ply - 1]!, evals[g.ply]!)}`
-    switch (d.stage) {
-      case 'ask':
-        return d.hint
-          ? `Hint: look at the ${PIECE_NAME[g.better!.piece]} on ${g.better!.from}.`
-          : `${who(d.side)} played ${g.move.san} here, a ${label}. Find something better.`
-      case 'checking':
-        return 'Checking your move…'
-      case 'wrong':
-        if (d.attempt!.lan === g.move.lan) return "That's the move from the game. Look for something else."
-        return `${consequence(d.attempt!, d.after!) ?? (d.after!.over ? 'That ends the game in a draw.' : `It leaves ${sideName(d.side)} ${standing(d.side === 'w' ? evalChance(d.after!) : 100 - evalChance(d.after!))}, and there is better.`)}`
-      case 'right':
-        return `${d.grade === 'best' ? "That's the best move." : `That works well. The engine's favourite is ${g.better!.san}.`} ${why}`
-      case 'shown':
-        return why
-      case 'done': {
-        const solved = d.items.filter(unaided).length
-        if (solved === d.items.length) return solved === 1 ? 'You found the better move yourself.' : `You found all ${solved} better moves yourself.`
-        return `You found ${solved} of ${d.items.length} by yourself. Going over the others again helps them stick.`
-      }
+    if (d.stage !== 'done') {
+      const { g } = d.items[d.at]
+      return attemptText(d, g, evals[g.ply - 1]!, evals[g.ply]!, who(d.side))
     }
+    const solved = d.items.filter(unaided).length
+    if (solved === d.items.length) return solved === 1 ? 'You found the better move yourself.' : `You found all ${solved} better moves yourself.`
+    return `You found ${solved} of ${d.items.length} by yourself. Going over the others again helps them stick.`
   }
   function speakDrill(cue = false) {
     if (drill && prefs().voice) {
@@ -524,7 +442,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
 
   // ---- Drawing -----------------------------------------------------------
   function render() {
-    closePicker()
+    board.closePicker()
     if (!detour) liveRun++
     if (!detour && !drill) liveEngine?.stop()
     renderBoard()
@@ -554,8 +472,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     const chess = new Chess(fen())
     const last = line().at(-1)
     const graded = !detour && !drill && ply > 0 ? report?.moves[ply - 1] : undefined
-    const dests = new Map<Key, Key[]>()
-    if (report && (!drill || drill.stage === 'ask')) for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to])
+    const dests = report && (!drill || drill.stage === 'ask') ? movesFrom(chess) : new Map()
     const turn = chess.turn() === 'w' ? 'white' : 'black'
     const shapes: DrawShape[] = []
     if (graded) {
@@ -897,12 +814,6 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     act()
   }
   addEventListener('keydown', onKey)
-  const resize = new ResizeObserver(() => {
-    if (!boardEl.clientWidth) return
-    ground.redrawAll() // empties the board element
-    showPicker()
-  })
-  resize.observe(boardEl)
 
   render()
   if (saved && guest) offerToKeep(saved)
@@ -919,9 +830,8 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
       if (supported) speechSynthesis.removeEventListener('voiceschanged', fillVoices)
       analysing?.abort()
       liveEngine?.quit()
-      resize.disconnect()
       removeEventListener('keydown', onKey)
-      ground.destroy()
+      board.destroy()
     },
   }
 }

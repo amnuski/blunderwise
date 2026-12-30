@@ -9,6 +9,7 @@ import {
 import { exportReviews, importReviews, type Imported } from './backup'
 import { deleteReview, keepSafe, loadSync, prefs, reviews, saveReview, setPending, setPrefs, spaceUsed, type Prefs } from './store'
 import { accuracyOf } from './grade'
+import { dueCount } from './trainer'
 import type { Game, SavedReview } from './types'
 import type { View } from './main'
 
@@ -203,8 +204,16 @@ function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void
   const more = h('button', { type: 'button', className: 'button quiet' }, 'Show more')
   let queue = reviews()
 
+  const practiceWords = h('span', { className: 'muted' })
+  const practice = h('a', { href: '#/practice', className: 'practice-link' },
+    icon('M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.01'),
+    h('span', {}, h('b', {}, 'Practise your mistakes'), practiceWords), icon('M9 6l6 6-6 6'))
+
   const summarise = () => {
     const total = reviews().length
+    const again = dueCount()
+    practice.hidden = !total
+    practiceWords.textContent = again ? `${again} ${again === 1 ? 'position' : 'positions'} to repeat today` : 'Positions from all your games'
     count.textContent = total ? String(total) : ''
     const used = spaceUsed()
     note.textContent = !total
@@ -317,7 +326,7 @@ function savedReviews(onChange: () => void): { el: HTMLElement; stop: () => void
     if (seen !== undefined && s.arrived !== seen) reload()
     seen = s.arrived
   })
-  const el = h('section', { className: 'recent' }, h('h2', {}, 'Your reviews ', count), note, list, more,
+  const el = h('section', { className: 'recent' }, practice, h('h2', {}, 'Your reviews ', count), note, list, more,
     h('div', { className: 'backup' },
       h('p', { className: 'muted' }, 'Export your reviews to keep a backup, or to import them on another device.'),
       h('div', { className: 'row' }, exportButton, file, h('label', { htmlFor: 'reviews-file', className: 'button quiet' }, 'Import reviews')),

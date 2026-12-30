@@ -54,7 +54,7 @@ export const playUci = (chess: Chess, uci: string): Move =>
   chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
 
 /** What a move gave away, from the evaluations before and after it. Chances are the mover's, 0-100. */
-export function moveLoss(move: Move, prev: Eval, next: Eval) {
+export function moveLoss(move: Pick<Move, 'color' | 'lan'>, prev: Eval, next: Eval) {
   const side = move.color
   const [top, second] = prev.lines
   const mates = next.over === (side === 'w' ? 'white' : 'black')

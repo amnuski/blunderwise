@@ -136,7 +136,7 @@ export function parseGame(pgn: string, me?: Side): Game {
   }
 }
 
-function hash(text: string): string {
+export function hash(text: string): string {
   let a = 0xdeadbeef, b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
     a = Math.imul(a ^ text.charCodeAt(i), 2654435761)
