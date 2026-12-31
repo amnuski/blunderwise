@@ -1,4 +1,4 @@
-import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
 
 export const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 export const PIECE_NAME: Record<PieceSymbol, string> = {
@@ -7,6 +7,20 @@ export const PIECE_NAME: Record<PieceSymbol, string> = {
 
 const taken = (m: Move) =>
   (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 1 : 0)
+
+/** The pieces a side has taken, smallest first, the way they stand beside its name. */
+export const takenBy = (moves: Move[], side: Color): PieceSymbol[] =>
+  moves.flatMap((m) => (m.color === side && m.captured ? [m.captured] : [])).sort((a, b) => 'pnbrq'.indexOf(a) - 'pnbrq'.indexOf(b))
+
+/** How many points White's pieces on the board are worth more than Black's. */
+export function whiteLead(fen: string): number {
+  let lead = 0
+  for (const c of fen.split(' ')[0]) {
+    const value = VALUE[c.toLowerCase() as PieceSymbol] ?? 0
+    lead += c === c.toLowerCase() ? -value : value
+  }
+  return lead
+}
 
 /** Legal captures on one square. Asking only the pieces that reach it is many times faster. */
 export const capturesOn = (chess: Chess, square: Square): Move[] =>

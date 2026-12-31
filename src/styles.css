@@ -236,14 +236,24 @@ button { cursor: pointer; }
 
 /* ---- Review ---- */
 .review {
-  --board: min(calc(100vh - 226px), calc(100vw - 560px), 860px);
+  --board: min(calc(100vh - 234px), calc(100vw - 560px), 860px);
   display: grid; grid-template-columns: calc(var(--board) + 34px) minmax(360px, 460px); gap: 28px;
   justify-content: center; padding: 14px 24px 20px;
 }
 .table { min-width: 0; }
 .strip { display: flex; align-items: center; gap: 8px; height: 40px; padding-left: 34px; min-width: 0; }
 .strip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip-end { display: flex; gap: 12px; align-items: center; margin-left: auto; font: 600 0.95rem var(--mono); }
+.review:not(.train) .strip { height: 44px; }
+.who { flex: 1; min-width: 0; line-height: 21px; }
+.who-name { display: flex; gap: 8px; }
+/* The pieces a side has taken, overlapping within a kind, and its lead in points. The space is kept when there are none. */
+.taken { display: flex; align-items: center; height: 20px; margin-left: -2px; }
+.taken piece { position: static; flex: none; width: 20px; height: 20px; margin-right: -9px; background-size: cover; }
+.taken piece.next { margin-left: 7px; }
+.taken .lead { margin-left: 12px; color: var(--muted); font: 650 0.875rem/20px var(--mono); }
+.taken .lead:first-child { margin-left: 2px; }
+:root[data-theme='dark'] .taken piece.black { filter: drop-shadow(0 0 0.6px #f4ebd9) drop-shadow(0 0 0.6px #f4ebd9); }
+.strip-end { display: flex; flex: none; gap: 12px; align-items: center; margin-left: auto; font: 600 0.95rem var(--mono); }
 .clock { padding: 3px 8px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); }
 .clock.low { border-color: var(--error); color: var(--error); }
 .spent { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
@@ -510,9 +520,14 @@ a.button { text-decoration: none; }
 /* Phones, upright or on their side: the board, the coach's words and the move buttons share one screen. */
 @media (max-width: 560px), (max-width: 1000px) and (max-height: 500px) {
   .site-header { height: 52px; margin-bottom: 8px; }
-  .review { --board: min(calc(100vw - 58px), max(250px, calc(100svh - 346px))); gap: 8px; padding-top: 4px; }
+  .review { --board: min(calc(100vw - 58px), max(250px, calc(100svh - 362px))); gap: 8px; padding-top: 4px; }
   .review.train { --board: min(calc(100vw - 24px), max(250px, calc(100svh - 316px))); }
   .strip { height: 32px; }
+  .review:not(.train) .strip { height: 40px; }
+  .who { line-height: 20px; }
+  .taken, .taken piece { height: 18px; }
+  .taken piece { width: 18px; margin-right: -10px; }
+  .taken.many piece { margin-right: -13px; }
   .clock { padding-block: 1px; }
   /* A bar at the bottom of the screen, so the buttons stay put however long the text is. */
   .controls {
@@ -534,14 +549,20 @@ a.button { text-decoration: none; }
 }
 @media (min-width: 561px) and (max-width: 1000px) and (max-height: 500px) {
   .review, .review.train { --board: max(200px, calc(100svh - 132px)); gap: 14px; }
+  .review:not(.train) { --board: max(200px, calc(100svh - 136px)); }
   .review { grid-template-columns: calc(var(--board) + 34px) minmax(0, 1fr); }
   .review.train { grid-template-columns: var(--board) minmax(0, 1fr); }
   .strip .spent, .strip.timed .accuracy { display: none; }
+  .review:not(.train) .strip { height: 34px; }
+  .who { font-size: 0.9375rem; line-height: 17px; }
+  .taken, .taken piece { height: 16px; }
+  .taken piece, .taken.many piece { width: 16px; margin-right: -10px; }
   .controls { left: calc(var(--board) + 72px); border: 1px solid var(--line); border-width: 1px 0 0 1px; border-radius: 10px 0 0; }
 }
 @media (max-width: 350px) {
   .logo { width: 34px; overflow: hidden; } /* the owl without the name */
   .logo img { max-width: none; }
+  .strip:has(.many) .spent { display: none; }
 }
 /* In the installed app on a phone or tablet, text can't be selected or copied, except where people type. */
 @media (display-mode: standalone) and (pointer: coarse) {

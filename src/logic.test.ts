@@ -6,7 +6,7 @@ import { consequence, explain, lineSan, lineScore } from './explain'
 import { accuracyOf, bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { iconOf } from './grades'
 import { idea, tactic } from './ideas'
-import { captureGain, sacrifice } from './material'
+import { captureGain, sacrifice, takenBy, whiteLead } from './material'
 import { gameRating } from './rating'
 import { gameUrl, lichessGameId, parseGame } from './sources'
 import { exercise, judge, practiceMoves, resultText, unaided } from './practice'
@@ -32,6 +32,29 @@ describe('material', () => {
   it('does not call an even trade a sacrifice', () => {
     const m = play('r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', 'Bxc6')
     expect(sacrifice(m)).toBeNull()
+  })
+})
+
+describe('taken pieces', () => {
+  const after = (sans: string, fen = START) => {
+    const chess = new Chess(fen)
+    for (const san of sans.split(' ')) chess.move(san)
+    return { moves: chess.history({ verbose: true }), lead: whiteLead(chess.fen()) }
+  }
+  it('lists what each side took, smallest first, and who is ahead', () => {
+    const { moves, lead } = after('e4 d5 exd5 Qxd5 Nc3 Qxg2 Bxg2')
+    expect(takenBy(moves, 'w')).toEqual(['p', 'q'])
+    expect(takenBy(moves, 'b')).toEqual(['p', 'p'])
+    expect(lead).toBe(8)
+    expect(whiteLead(START)).toBe(0)
+  })
+  it('counts a pawn taken in passing, and a new queen as a queen', () => {
+    const passing = after('e4 a6 e5 d5 exd6')
+    expect(takenBy(passing.moves, 'w')).toEqual(['p'])
+    expect(passing.lead).toBe(1)
+    const queen = after('a8=Q', '4k3/P7/8/8/8/8/8/4K3 w - - 0 1')
+    expect(takenBy(queen.moves, 'w')).toEqual([])
+    expect(queen.lead).toBe(9)
   })
 })
 

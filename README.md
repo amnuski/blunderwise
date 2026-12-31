@@ -19,7 +19,7 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
    away sets its grade. Sacrifices are detected in `src/material.ts`.
 4. **Explain** (`src/explain.ts`, `src/ideas.ts`, `src/why.ts`): says in a sentence what the move on the board
    does (forks, pins, threats, trades, development) or what is wrong with it. It names no other move.
-5. **Show** (`src/review.ts`): board, chart, move list, and trying your own moves.
+5. **Show** (`src/review.ts`): board, taken pieces and the lead in points, chart, move list, and trying your own moves.
 6. **Hear** (`src/sound.ts`, `src/voice.ts`): move sounds are generated in the browser (put files in `src/sounds` to use your own), and the
    browser's own speech reads each review, using a female English voice when there is one.
 7. **Practise** (`src/practice.ts`): replays the position before each mistake, missed chance or

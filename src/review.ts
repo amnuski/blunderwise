@@ -12,6 +12,7 @@ import { explain, lineSan, lineScore, scoreText, sideName, standing, stands } fr
 import { evalChance, playUci, replay, type GradedMove, type Report } from './grade'
 import { boardBadge, GRADE_ORDER, gradeIcon, GRADES, type Icon, iconLabel, iconOf, KEY_GRADES } from './grades'
 import { icon } from './home'
+import { PIECE_NAME, takenBy, whiteLead } from './material'
 import { owl, type Mood } from './owl'
 import { dayOf } from './progressview'
 import { gameRating, MIN_MOVES } from './rating'
@@ -497,6 +498,29 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
     ground.setAutoShapes(shapes)
   }
 
+  /** What a side has taken, and by how many points its pieces are ahead. */
+  function takenRow(side: Side): HTMLElement {
+    const pieces = takenBy(line(), side)
+    const lead = whiteLead(fen()) * (side === 'w' ? 1 : -1)
+    const row = h('span', { className: `taken cg-wrap${pieces.length > 9 ? ' many' : ''}` })
+    if (!pieces.length && lead <= 0) return row
+    pieces.forEach((p, i) => {
+      const piece = document.createElement('piece')
+      piece.className = `${PIECE_NAME[p]} ${side === 'w' ? 'black' : 'white'}${i && pieces[i - 1] !== p ? ' next' : ''}`
+      row.append(piece)
+    })
+    if (lead > 0) row.append(h('span', { className: 'lead' }, `+${lead}`))
+    const kinds = [...new Set(pieces)].map((p) => {
+      const n = pieces.filter((x) => x === p).length
+      return `${n} ${PIECE_NAME[p]}${n > 1 ? 's' : ''}`
+    })
+    const label = [kinds.length && `Taken: ${kinds.join(', ')}`, lead > 0 && `${lead} ${lead === 1 ? 'point' : 'points'} ahead`].filter(Boolean).join('. ')
+    row.title = label
+    row.setAttribute('role', 'img')
+    row.setAttribute('aria-label', label)
+    return row
+  }
+
   function renderStrips() {
     const strip = (el: HTMLElement, side: Side) => {
       const name = side === 'w' ? game.meta.white : game.meta.black
@@ -510,7 +534,8 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
       const low = left !== undefined && !!pace && left <= lowTime(pace)
       el.classList.toggle('timed', !!times && at > 0)
       el.replaceChildren(
-        h('i', { className: `side ${side}` }), h('b', {}, name), elo ? h('span', { className: 'muted elo' }, elo) : '',
+        h('i', { className: `side ${side}` }),
+        h('span', { className: 'who' }, h('span', { className: 'who-name' }, h('b', {}, name), elo ? h('span', { className: 'muted elo' }, elo) : ''), takenRow(side)),
         h('span', { className: 'strip-end' },
           accuracy != null && h('span', { className: 'accuracy', title: 'Accuracy' }, `${accuracy.toFixed(1)}%`),
           spent !== undefined && h('span', { className: 'spent', title: 'Time spent on this move' }, `took ${shortTime(spent)}`),
@@ -754,6 +779,7 @@ export function reviewView(game: Game, saved?: SavedReview, guest?: { bottom: Si
         graph.draw(partial)
         graph.select(null)
         renderBoard()
+        renderStrips()
         renderEval()
         look(played[ply - 1]?.to)
       })
