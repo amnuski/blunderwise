@@ -7,7 +7,7 @@
   --mono: 'Red Hat Mono Variable', monospace;
   --radius: 6px;
 }
-:root[data-theme='light'] {
+:root[data-theme='light'], :root:not([data-theme]) {
   color-scheme: light;
   --bg: #f4ebd9; --surface: #fffaf0; --raised: #f3e8d2; --line: #dccdae;
   --ink: #14213d; --muted: #59627a; --accent: #b85c14; --on-accent: #fff; --error: #a8231e;
@@ -16,6 +16,10 @@
   color-scheme: dark;
   --bg: #0c1529; --surface: #172646; --raised: #21335a; --line: #31456f;
   --ink: #f4ebd9; --muted: #a9b4cd; --accent: #f2a541; --on-accent: #14213d; --error: #ff9d8f;
+}
+/* Until the site has loaded and set the theme, the device's own choice counts. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; --bg: #0c1529; --ink: #f4ebd9; --muted: #a9b4cd; --accent: #f2a541; }
 }
 
 * { box-sizing: border-box; }
@@ -111,6 +115,11 @@ button { cursor: pointer; }
   display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px 56px;
   max-width: 1120px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px;
 }
+.first-words { max-width: 720px; margin: 0 auto; padding: 40px clamp(16px, 3vw, 40px) 64px; }
+.first-words h2 { margin-top: 24px; }
+.first-words p, .first-words ol, .first-words ul { margin-top: 8px; }
+.first-words ol { padding-left: 1.4em; list-style: decimal; }
+.first-words ul { padding-left: 1.4em; list-style: disc; }
 .home-intro { display: flex; gap: 24px; align-items: center; margin-bottom: 28px; }
 .home-intro p { margin-top: 8px; color: var(--muted); }
 .home-owl { flex: none; width: 104px; }

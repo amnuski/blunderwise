@@ -24,7 +24,29 @@
     <link rel="prefetch" href="engine/stockfish-19-lite-single.wasm" />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- What search engines read, and what shows until the site has loaded. src/main.ts replaces it. -->
+    <div id="app">
+      <header class="site-header"><a href="/" class="logo"><img src="logo-for-dark.svg" alt="Blunderwise" width="188" height="52" /></a></header>
+      <main class="first-words">
+        <h1>Review every game you play</h1>
+        <p>Blunderwise is a free chess game review with no daily limit. Bring in a game, and the Stockfish chess engine grades every move and explains your mistakes in plain words.</p>
+        <h2>How it works</h2>
+        <ol>
+          <li>Type your Chess.com or Lichess username and pick a game, or paste any game in PGN format.</li>
+          <li>Stockfish checks every move on your own device, and gives each one a grade, from brilliant to blunder.</li>
+          <li>Go through the key moments and see why a move was bad and what was better.</li>
+        </ol>
+        <h2>What you get</h2>
+        <ul>
+          <li>Accuracy and a game rating for both players</li>
+          <li>Practice with the mistakes from your own games</li>
+          <li>An opening trainer built from the games you played</li>
+          <li>Your progress over time</li>
+          <li>A link or a picture of the result to share</li>
+        </ul>
+        <p>You don't need an account. Your reviews stay on your device, unless you sign in to sync them with your other devices.</p>
+      </main>
+    </div>
     <noscript>Blunderwise needs JavaScript to run the chess engine.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

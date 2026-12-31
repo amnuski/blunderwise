@@ -51,7 +51,7 @@ onStatus((s) => {
   account.title = signedIn && s.text ? `Account: ${s.text}` : words
 })
 const main = h('main')
-document.getElementById('app')!.append(
+document.getElementById('app')!.replaceChildren(
   h('header', { className: 'site-header' },
     h('a', { href: '#/', className: 'logo' }, h('img', { src: 'logo-for-dark.svg', alt: 'Blunderwise', width: 188, height: 52 })),
     h('nav', { 'aria-label': 'Main' }, newReview, progressLink, account, themeButton)),
