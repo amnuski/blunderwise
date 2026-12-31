@@ -5,7 +5,7 @@ import { engineCount, goCommand, parseInfo } from './engine'
 import { consequence, explain, lineSan, lineScore } from './explain'
 import { accuracyOf, bookKey, gradeGame, moveAccuracy, whiteChance } from './grade'
 import { iconOf } from './grades'
-import { idea, plan, tactic } from './ideas'
+import { idea, tactic } from './ideas'
 import { captureGain, sacrifice } from './material'
 import { gameRating } from './rating'
 import { gameUrl, lichessGameId, parseGame } from './sources'
@@ -67,7 +67,7 @@ describe('grading', () => {
   it("grades fool's mate", () => {
     const r = gradeGame({ startFen: START, moves }, evals, {})
     expect(r.moves.map((m) => m.grade)).toEqual(['inaccuracy', 'best', 'blunder', 'best'])
-    expect(explain(r.moves[2], evals[2], evals[3])).toBe('Allows a forced mate in 1, starting with Qh4#. e4 avoided it.')
+    expect(explain(r.moves[2], evals[2], evals[3])).toBe('Allows a forced mate in 1.')
     expect(r.accuracy.b!).toBeGreaterThan(99)
     expect(r.accuracy.w!).toBeLessThan(60)
     expect(accuracyOf({ startFen: START, moves }, evals)).toEqual(r.accuracy)
@@ -79,7 +79,7 @@ describe('grading', () => {
     e[7] = at({ cp: 90, pv: ['b8d7'] }, { cp: 120, pv: ['d8d7'] })
     const r = gradeGame({ startFen: START, moves: line }, e, {})
     expect(r.moves[7].grade).toBe('inaccuracy')
-    expect(explain(r.moves[7], e[7], e[8])).not.toContain('wins')
+    expect(explain(r.moves[7], e[7], e[8])).not.toMatch(/wins|Loses/)
   })
   it('labels theory until the game leaves it', () => {
     const f3 = play(START, 'f3').after
@@ -104,8 +104,8 @@ describe('tricky moves', () => {
   const liver = 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6' // Nxf7 offers the knight
 
   it('rewards a threat or a sacrifice that only one reply answers', () => {
-    expect(grade(mate, 'd1d5', 'g8h6', 300)).toEqual({ grade: 'tricky', text: 'Threatens checkmate with Qxf7, and only Nh6 answers it well. a3 was more precise.' })
-    expect(grade(liver, 'g5f7', 'd8f6', 300)).toEqual({ grade: 'tricky', text: 'Offers the knight on f7, and only Qf6 answers it well. a3 was more precise.' })
+    expect(grade(mate, 'd1d5', 'g8h6', 300)).toEqual({ grade: 'tricky', text: 'Threatens checkmate on f7, and only one reply answers it well.' })
+    expect(grade(liver, 'g5f7', 'd8f6', 300)).toEqual({ grade: 'tricky', text: 'Offers the knight on f7, and only one reply answers it well.' })
   })
   it('needs a real problem for the opponent', () => {
     expect(grade(mate, 'd1d5', 'g8h6', 10).grade).toBe('good') // other replies are fine too
@@ -201,7 +201,7 @@ describe('practice', () => {
     expect(judge(play(before, 'g4'), evals[2], evals[3])).toEqual({ grade: 'blunder', solved: false })
   })
   it('explains a wrong try without giving the answer', () => {
-    expect(consequence(play(before, 'g4'), evals[3])).toBe('Allows a forced mate in 1, starting with Qh4#.')
+    expect(consequence(play(before, 'g4'), evals[3])).toBe('Allows a forced mate in 1.')
     expect(consequence(play(before, 'h3'), at({ cp: -170, pv: ['d7d5'] }))).toBeNull()
   })
   it('counts only unaided answers', () => {
@@ -310,7 +310,7 @@ describe('what a move does', () => {
     expect(hits('3qk3/8/5n2/8/8/8/8/2B1K3 w - - 0 1', 'Bg5')).toBe('pins the knight on f6 to the queen')
   })
   it('sees other threats', () => {
-    expect(hits('6k1/5ppp/8/8/8/8/8/K6R w - - 0 1', 'Re1')).toBe('threatens checkmate with Re8')
+    expect(hits('6k1/5ppp/8/8/8/8/8/K6R w - - 0 1', 'Re1')).toBe('threatens checkmate on e8')
     expect(hits('4k3/8/8/8/8/4N3/8/K3R3 w - - 0 1', 'Nc4+')).toBe('gives a discovered check')
     expect(hits('4k3/8/8/4p3/8/8/3P4/2B1K3 w - - 0 1', 'Ke2')).toBeNull()
   })
@@ -329,19 +329,17 @@ describe('what a move does', () => {
     expect(does('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 'Be2')).toBe('develops the bishop and clears the way to castle')
     expect(does('4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'O-O')).toMatch(/^castles/)
   })
-  it('describes endgames, and says what a quiet move prepares', () => {
+  it('describes endgames', () => {
     expect(does('4k3/8/8/P7/8/8/8/4K3 w - - 0 1', 'a6')).toBe('pushes a passed pawn, now 2 steps from promoting')
     expect(does('6k1/p7/8/8/8/8/P7/6K1 w - - 0 40', 'Kf2')).toMatch(/^brings the king toward the center/)
-    expect(plan(play('4k3/p7/8/8/8/8/P7/R3K3 w Q - 0 1', 'a3'), ['e8e7', 'e1c1'])).toBe('prepares to castle')
-    expect(plan(play(START, 'a3'), ['e7e5'])).toBeNull()
   })
-  it('explains good moves and the point of the better one', () => {
+  it('explains good moves, and bad ones without naming the better one', () => {
     const fen = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
     const explained = (uci: string, reply: string, cp: number) => {
       const e = [at({ cp: 500, pv: ['d5c7', 'e8d7'] }, { cp: 0, pv: ['e1e2'] }), at({ cp, pv: [reply, 'e1e2'] }, { cp, pv: ['e8d8'] })]
       return explain(gradeGame({ startFen: fen, moves: [uci] }, e, {}).moves[0], e[0], e[1])
     }
-    expect(explained('d5c7', 'e8d7', 500)).toMatch(/^Forks the king and the rook\./)
-    expect(explained('e1f1', 'a8a1', 0)).toContain('Nc7+ was better: it forks the king and the rook.')
+    expect(explained('d5c7', 'e8d7', 500)).toBe("Forks the king and the rook. Nothing else works as well.")
+    expect(explained('e1f1', 'a8a1', 0)).toBe('Misses a chance to fork the king and the rook.')
   })
 })

@@ -21,10 +21,8 @@ const best: Line = { cp: 90, pv: ['d5e4', 'd2e4', 'e6d5', 'e4d2', 'b7b5', 'a2a4'
 const reply: Line = { cp: 320, pv: ['e4d5', 'f7d5', 'f1c4', 'e7e6', 'e1g1', 'a8c8', 'd1e2'] }
 
 describe('why a move was bad', () => {
-  it('follows the line to the pawn that falls, and talks to the player', () => {
-    expect(told(pawn, 'e6f7', best, reply, 'b')).toBe('Now White takes on d5, you take back, and then Bxc4 wins your pawn. dxe4 was better: it trades pawns.')
-    expect(told(pawn, 'e6f7', best, reply, 'w')).toContain('Now you take on d5, Black takes back, and then Bxc4 wins the pawn.')
-    expect(told(pawn, 'e6f7', best, reply)).toContain('Now White takes on d5, Black takes back, and then Bxc4 wins the pawn.')
+  it('follows the line to the pawn that falls, and tells only that', () => {
+    expect(told(pawn, 'e6f7', best, reply, 'b')).toBe('Loses a pawn.')
   })
   it('says nothing about material that the better move loses too', () => {
     const same: Line = { cp: 90, pv: ['e7e6', 'e4d5', 'e6d5', 'f1c4', 'd5c4', 'd2c4', 'a7a6'] }
@@ -50,16 +48,28 @@ describe('why a move was bad', () => {
     expect(compare(play(pawn, 'Bf7'), [], [])).toEqual({ lost: null, missed: null })
   })
   it('speaks to the player in every kind of sentence', () => {
-    expect(told(pawn, 'a7a6', best, { cp: 320, pv: ['a2a3'] }, 'b')).toMatch(/^You go from a little worse to clearly worse\./)
+    expect(told(pawn, 'a7a6', best, { cp: 320, pv: ['a2a3'] }, 'b')).toBe('You go from a little worse to clearly worse.')
     expect(told(pawn, 'a7a6', best, { cp: 320, pv: ['a2a3'] }, 'w')).toMatch(/^Black goes from/)
     const knight = '4k3/8/8/2b5/8/8/8/2B1K3 w - - 0 1'
-    expect(told(knight, 'c1a3', { cp: 0, pv: ['c1d2'] }, { cp: -500, pv: ['c5a3'] }, 'w')).toContain('Now Bxa3 wins your bishop.')
+    expect(told(knight, 'c1a3', { cp: 0, pv: ['c1d2'] }, { cp: -500, pv: ['c5a3'] }, 'w')).toBe('Loses your bishop on a3.')
+    expect(told(knight, 'c1a3', { cp: 0, pv: ['c1d2'] }, { cp: -500, pv: ['c5a3'] }, 'b')).toBe('Loses the bishop on a3.')
+  })
+  it('says what a move allows without naming the reply', () => {
+    // 1... Kd7 lets the knight fork, 1... Nf6 lets the bishop pin.
+    expect(told('r3k3/8/8/3N4/8/8/8/4K3 b - - 0 1', 'a8b8', { cp: 0, pv: ['a8a1'] }, { cp: 300, pv: ['d5c7', 'e8d7'] }, 'b')).not.toMatch(/Nc7|Ra1/)
+    expect(told('3qk3/8/8/3n4/8/8/8/2B1K3 b - - 0 1', 'd5f6', { cp: -600, pv: ['d5c3'] }, { cp: -200, pv: ['c1g5', 'e8e7'] }, 'b'))
+      .toBe('Allows a pin of your knight on f6 to your queen.')
+  })
+  it('says when a piece was taken with the wrong one', () => {
+    // Both the pawn and the rook can take the queen on f4.
+    expect(told('4k3/8/8/8/5q2/6P1/8/4KR2 w - - 0 1', 'f1f4', { cp: 900, pv: ['g3f4', 'e8d7'] }, { cp: 500, pv: ['e8d7', 'e1e2'] }, 'w'))
+      .toBe('Takes the queen with the wrong piece.')
   })
   it('explains a wrong answer in practice without giving the right one away', () => {
     const evals = [at(best), at(reply)]
     const [g] = gradeGame({ startFen: pawn, moves: ['a7a6'] }, evals, {}).moves
     const text = attemptText({ stage: 'wrong', attempt: play(pawn, 'Bf7'), after: at(reply) }, g, evals[0], evals[1], 'b')
-    expect(text).toBe('Now White takes on d5, you take back, and then Bxc4 wins your pawn.')
+    expect(text).toBe('Loses a pawn.')
     expect(attemptText({ stage: 'ask' }, g, evals[0], evals[1], 'b')).toMatch(/^You played a6 here/)
     expect(attemptText({ stage: 'ask' }, g, evals[0], evals[1])).toMatch(/^Black played a6 here/)
   })

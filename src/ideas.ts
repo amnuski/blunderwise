@@ -108,7 +108,7 @@ export function tactic(move: Move, me?: Color): string | null {
   const hangs = exchange(after, move.to) > 0
   const next = again.moves({ verbose: true }).filter((m) => !hangs || m.from !== move.to)
   const mate = next.find((m) => m.san.endsWith('#'))
-  if (mate && !before.moves().some((san) => san.endsWith('#'))) return `threatens checkmate with ${mate.san.replace('#', '')}`
+  if (mate && !before.moves().some((san) => san.endsWith('#'))) return `threatens checkmate on ${mate.to}`
 
   let best: { gain: number; text: string } | undefined
   for (const m of next) {
@@ -252,21 +252,6 @@ export function idea(move: Move, prior?: Move, line: string[] = [], me?: Color):
     parts.splice(parts.indexOf(spot ?? saved ?? took!), 1)
   }
   return parts.length ? parts.slice(0, 2).join(' and ') : null
-}
-
-/** For a quiet move: what the engine means to do next. */
-export function plan(move: Move, line: string[] = []): string | null {
-  if (line.length < 2) return null
-  const chess = new Chess(move.after)
-  try {
-    const [reply, next] = line.slice(0, 2).map((uci) => chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }))
-    if (next.captured && next.to === reply.to) return `is ready to answer ${reply.san} with ${next.san}`
-    if (next.isKingsideCastle() || next.isQueensideCastle()) return 'prepares to castle'
-    if (next.from === move.to) return next.captured ? `prepares ${next.san}` : `starts bringing the ${PIECE_NAME[move.piece]} to ${next.to}`
-    return `prepares ${next.san}`
-  } catch {
-    return null // a cut-off line
-  }
 }
 
 export const sentence = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}.`

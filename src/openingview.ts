@@ -265,7 +265,7 @@ export function openingView(): View {
       case 'wrong': {
         const own = at.replies.get(tried!.lan)
         const chance = evalChance(triedEval!)
-        const why = consequence(tried!, triedEval!, { me: side })
+        const why = consequence(tried!, triedEval!, side)
           ?? `It leaves you ${standing(side === 'w' ? chance : 100 - chance)}. There is a better move.`
         return own ? `${why} You played this in ${plural(own.games, 'game')}.` : why
       }
@@ -277,8 +277,8 @@ export function openingView(): View {
         const start = goodReplies(at).length ? `${tried!.san} is your usual move here, and it's good.`
           : `${tried!.san} is better than ${habit.move.san}, ${played(habit)}.`
         if (goodReplies(at).length) return start
-        const why = consequence(habit.move, habit.to.eval, { now: `After ${habit.move.san},`, me: side })
-        return why ? `${start} ${why}` : start
+        const why = consequence(habit.move, habit.to.eval, side)
+        return why ? `${start} ${habit.move.san} ${why[0].toLowerCase()}${why.slice(1)}` : start
       }
       case 'end': {
         const score = !asked ? '' : found === asked ? (asked === 1 ? 'You knew the move.' : `You knew all ${asked} moves.`) : `You knew ${found} of ${plural(asked, 'move')}.`

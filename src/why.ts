@@ -1,9 +1,8 @@
 import { Chess, type Move } from 'chess.js'
-import { tactic } from './ideas'
 import { exchange, PIECE_NAME, VALUE } from './material'
 import type { Side } from './types'
 
-/** What the engine's expected line leads to, told as a reason. Every claim is checked move by move on the board. */
+/** What the engine's expected line wins or loses. Every claim is checked move by move on the board. */
 
 export const sideName = (s: Side) => (s === 'w' ? 'White' : 'Black')
 /** `me` is the side of the person reading, when that is known: they are "you", and their pieces "yours". */
@@ -72,37 +71,8 @@ export function compare(move: Move, reply: string[], best: string[], prior?: Mov
   return { lost: lastingWin(played, 1, theirs, better), missed: lastingWin(better, 0, ours, played) }
 }
 
-/** "your knight", or "material" when part of what is taken was given up for it. */
-function prize({ path, gain }: Win, me?: Side): string {
+/** "a knight", or "material" when part of what is taken was given up for it. */
+export function prize({ path, gain }: Win): string {
   const last = path.at(-1)!
-  if (!last.captured || VALUE[last.captured] > gain) return 'material'
-  return `${path.length > 5 ? 'a' : whose(last.color === 'w' ? 'b' : 'w', me)} ${PIECE_NAME[last.captured]}`
-}
-
-const and = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
-const verb = (s: Side, me: Side | undefined, word: string) => `${inside(s, me)} ${word}${s === me ? '' : 's'}`
-
-/** How the opponent profits from the move that was played, when that takes more than one move. */
-export function lossText(win: Win, now: string, me?: Side): string {
-  const { path } = win
-  const [first, answer] = path
-  const last = path.at(-1)!
-  const by = first.color
-  const hit = tactic(first, me)
-  const start = `${now} ${first.san} ${hit ?? 'is strong'}`
-  if (path.length > 5) return `${start}. A few moves later, ${verb(by, me, 'win')} ${prize(win, me)}.`
-  if (path.length === 3) {
-    if (hit?.startsWith('attacks') && hit.endsWith(`on ${last.to}`) && last.captured && VALUE[last.captured] <= win.gain) return `${start} and will win it.`
-    if (first.captured && answer.to === first.to) {
-      return `${now} ${verb(by, me, 'take')} on ${first.to}, ${verb(answer.color, me, 'take')} back, and then ${last.san} wins ${prize(win, me)}.`
-    }
-  }
-  return `${start}. After ${and(path.slice(1, -1).map((m) => m.san))}, ${last.san} wins ${prize(win, me)}.`
-}
-
-/** What the better move would have won: goes after "Nxe5 was better: ". */
-export function missedText(win: Win, brief: boolean, me?: Side): string {
-  const { path } = win
-  return path.length > (brief ? 3 : 5) ? `it wins ${prize(win, me)} a few moves later`
-    : `after ${and(path.slice(1, -1).map((m) => m.san))}, ${path.at(-1)!.san} wins ${prize(win, me)}`
+  return !last.captured || VALUE[last.captured] > gain ? 'material' : `a ${PIECE_NAME[last.captured]}`
 }

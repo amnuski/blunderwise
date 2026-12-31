@@ -1,11 +1,11 @@
 import { Chess, type Move } from 'chess.js'
 import { gameOver } from './engine'
-import { consequence, explain, standing } from './explain'
+import { consequence, explain, purpose, standing } from './explain'
 import { evalChance, moveLoss, type GradedMove, type Report } from './grade'
 import { GRADES } from './grades'
 import { PIECE_NAME } from './material'
 import type { Eval, Grade, SavedReview, Side } from './types'
-import { compare, inside, lossText, subject } from './why'
+import { compare, inside, prize, subject } from './why'
 
 /** The moves worth another go: each cost at least a tenth of the winning chances. */
 export const practiceMoves = (report: Report, side: Side): GradedMove[] =>
@@ -71,7 +71,7 @@ export function topResult(attempt: Move, prev: Eval): Eval | undefined {
 /** What the coach says. `prev` and `next` are the evaluations around the move from the game, `me` the reader's side. */
 export function attemptText(a: Attempt, g: GradedMove, prev: Eval, next: Eval, me?: Side): string {
   const label = GRADES[g.grade].label.toLowerCase()
-  const why = () => `Why ${g.move.san} was a ${label}: ${explain(g, prev, next, { me, offBoard: true })}`
+  const why = () => `Why ${g.move.san} was a ${label}: ${explain(g, prev, next, { me })}`
   switch (a.stage) {
     case 'ask':
       return a.hint
@@ -82,15 +82,17 @@ export function attemptText(a: Attempt, g: GradedMove, prev: Eval, next: Eval, m
     case 'wrong': {
       if (a.attempt!.lan === g.move.lan) return "That's the move from the game. Look for something else."
       const chance = evalChance(a.after!)
+      const at = consequence(a.attempt!, a.after!, me)
+      if (at) return at
       const { lost } = compare(a.attempt!, a.after!.lines[0]?.pv ?? [], prev.lines[0].pv, g.prior)
-      if (lost && lost.path.length > 1) return lossText(lost, 'Now', me)
-      return consequence(a.attempt!, a.after!, { me }) ?? (a.after!.over ? 'That ends the game in a draw.'
-        : `It leaves ${inside(g.side, me)} ${standing(g.side === 'w' ? chance : 100 - chance)}. There is a better move.`)
+      if (lost) return `Loses ${prize(lost)}.`
+      return a.after!.over ? 'That ends the game in a draw.'
+        : `It leaves ${inside(g.side, me)} ${standing(g.side === 'w' ? chance : 100 - chance)}. There is a better move.`
     }
     case 'right':
       return `${a.grade === 'best' ? "That's the best move." : `That works well. The engine's favourite is ${g.better!.san}.`} ${why()}`
     case 'shown':
-      return why()
+      return `${purpose(g.better!, g.prior, prev.lines[0].pv.slice(1), g.before, me)} ${why()}`
     case 'done':
       return ''
   }

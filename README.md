@@ -17,8 +17,8 @@ Other commands: `npm test`, `npm run build` (output in `dist/`), `npm run previe
    so give a new engine version a new file name.
 3. **Grade** (`src/grade.ts`): scores become win chances, and the chance a move gives
    away sets its grade. Sacrifices are detected in `src/material.ts`.
-4. **Explain** (`src/explain.ts`, `src/ideas.ts`, `src/why.ts`): says what a move does (forks, pins, threats, trades,
-   development), read from the board, and what the opponent can do about a mistake.
+4. **Explain** (`src/explain.ts`, `src/ideas.ts`, `src/why.ts`): says in a sentence what the move on the board
+   does (forks, pins, threats, trades, development) or what is wrong with it. It names no other move.
 5. **Show** (`src/review.ts`): board, chart, move list, and trying your own moves.
 6. **Hear** (`src/sound.ts`, `src/voice.ts`): move sounds are generated in the browser (put files in `src/sounds` to use your own), and the
    browser's own speech reads each review, using a female English voice when there is one.

@@ -16,8 +16,6 @@ export interface GradedMove {
   after: number
   /** The engine's choice, when it differs from the move played. */
   better?: Move
-  /** Top engine choice and the runner-up, in the position before the move. */
-  secondSan?: string
   offer?: Offer
   opening?: string
 }
@@ -95,7 +93,6 @@ export function gradeGame(
     const g: GradedMove = { ply: i + 1, move, prior: played[i - 1], side, grade: 'good', loss, before, after, opening }
     if (!isTop && top?.pv[0]) g.better = playUci(new Chess(move.before), top.pv[0])
     const secondMove = second?.pv[0] ? playUci(new Chess(move.before), second.pv[0]) : undefined
-    g.secondSan = secondMove?.san
 
     const isBrilliant = () => {
       if (loss > 2 || after < 50 || secondChance > 97 || !secondMove) return false
