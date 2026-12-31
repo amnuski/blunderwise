@@ -1,7 +1,7 @@
 // Keeps a copy of the site on the device, so it opens fast and works without internet.
 const CACHE = 'blunderwise-1'
 const FILES = [
-  '/openings.json', '/icon.svg', '/logo-for-dark.svg',
+  '/openings.json', '/icon.svg', '/logo-for-dark.svg', '/logo-for-light.svg',
   '/engine/stockfish-19-lite-single.js', '/engine/stockfish-19-lite-single.wasm',
 ]
 

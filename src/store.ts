@@ -11,6 +11,8 @@ export interface Prefs {
   lichess: string
   depth: number
   theme?: 'light' | 'dark'
+  /** Colours of the result card; dark until chosen. */
+  cardTheme?: 'light' | 'dark'
   sounds: boolean
   voice: boolean
   /** Speed of the voice and of auto-play. */
