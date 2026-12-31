@@ -91,6 +91,10 @@ addEventListener('hashchange', route)
 for (const sign of ['pointerover', 'focusin']) document.addEventListener(sign, (e) => {
   if ((e.target as Element).closest?.('a[href="#/sync"]')) import('./cloud').catch(() => {})
 })
+// A long press in the installed app on a phone would offer to copy a link's text. styles.css stops selecting.
+document.addEventListener('contextmenu', (e) => {
+  if (matchMedia('(display-mode: standalone) and (pointer: coarse)').matches && !(e.target as Element).closest?.('input, textarea')) e.preventDefault()
+})
 route()
 startSync()
 

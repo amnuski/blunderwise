@@ -543,6 +543,11 @@ a.button { text-decoration: none; }
   .logo { width: 34px; overflow: hidden; } /* the owl without the name */
   .logo img { max-width: none; }
 }
+/* In the installed app on a phone or tablet, text can't be selected or copied, except where people type. */
+@media (display-mode: standalone) and (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
