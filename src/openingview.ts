@@ -316,6 +316,7 @@ export function openingView(): View {
     table.show({
       fen: tried?.after ?? line.at(-1)?.after ?? at.fen, side, last: tried ?? line.at(-1), asking,
       grade: tried && grade, clue: asking && hinted ? right().from : undefined,
+      score: tried ? triedEval ?? at.replies.get(tried.lan)?.to.eval ?? topResult(tried, at.eval) : at.eval,
     })
     const total = positions(opening.root, side).size
     const left = positions(opening.root, side, wanted()).size

@@ -6,7 +6,7 @@ import { Engine } from './engine'
 import { gradeIcon } from './grades'
 import type { View } from './main'
 import { owl } from './owl'
-import { attemptText, exercise, judge, knownResult, resultText, unaided, type Attempt, type Exercise } from './practice'
+import { attemptText, exercise, judge, knownResult, resultText, topResult, unaided, type Attempt, type Exercise } from './practice'
 import { playCue, playMove } from './sound'
 import { prefs } from './store'
 import { pickRound, remember, type Round, type Task } from './trainer'
@@ -207,6 +207,7 @@ export function trainView(): View {
     table.show({
       fen: fen(), side, last: tried ?? g.prior, asking: stage === 'ask', grade: tried && grade,
       clue: stage === 'ask' && now.hint ? g.better!.from : undefined,
+      score: tried ? now.after ?? topResult(tried, before(items[at])) : before(items[at]),
     })
     renderList()
   }

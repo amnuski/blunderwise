@@ -3,11 +3,12 @@ import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
 import { movesFrom, playBoard } from './board'
 import { h, svg } from './dom'
+import { evalBar } from './evalbar'
 import { boardBadge, gradeIcon, iconOf } from './grades'
 import { owl, type Mood } from './owl'
 import { CUE_END } from './sound'
 import { prefs, setPrefs } from './store'
-import type { Grade, Side } from './types'
+import type { Eval, Grade, Side } from './types'
 import { hush, say, supported } from './voice'
 
 interface Position {
@@ -21,6 +22,8 @@ interface Position {
   grade?: Grade
   /** Square of the piece to look at. */
   clue?: string
+  /** Who is winning, for the evaluation bar. */
+  score?: Eval
 }
 interface Words {
   mood: Mood
@@ -34,6 +37,7 @@ interface Words {
 export function coachBoard(below: HTMLElement, onMove: (from: Key, to: Key, promotion?: PieceSymbol) => void) {
   let now: Position | undefined
   const bird = owl()
+  const bar = evalBar()
   const board = playBoard({ fen: () => now!.fen, bottom: () => now?.side ?? 'w', onMove, onCancel: () => show(now!) })
   const top = h('div', { className: 'strip' })
   const bottom = h('div', { className: 'strip' })
@@ -45,7 +49,7 @@ export function coachBoard(below: HTMLElement, onMove: (from: Key, to: Key, prom
     return h('label', {}, box, label)
   }
   const el = h('div', { className: 'review train' },
-    h('div', { className: 'table' }, top, h('div', { className: 'board-row' }, board.el), bottom),
+    h('div', { className: 'table' }, top, h('div', { className: 'board-row' }, bar.el,board.el), bottom),
     h('div', { className: 'panel' },
       h('section', { className: 'coach', 'aria-live': 'polite' },
         h('div', { className: 'coach-owl' }, bird.el), h('div', { className: 'coach-body' }, head, text, actions)),
@@ -53,6 +57,7 @@ export function coachBoard(below: HTMLElement, onMove: (from: Key, to: Key, prom
 
   function show(p: Position) {
     now = p
+    bar.show(p.score, p.side)
     board.closePicker()
     const chess = new Chess(p.fen)
     const turn = chess.turn() === 'w' ? 'white' : 'black'
